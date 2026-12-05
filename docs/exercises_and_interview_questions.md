@@ -199,6 +199,23 @@ Status: ☐ open · ☑ answered and reviewed
 - ☐ Why is static analysis (lint) part of a test engineer's pipeline? Give an example where lint found a real test bug. (Here: a `zip()` over lists of unequal length that hid a wrong comparison.)
 - ☐ What does a reviewer look for in an architecture document?
 
+## Phase 11: Interview readiness
+
+**Practice tasks**
+- ☐ **11.1** Give the 5-minute project pitch with a timer: context → what you built → how you validated it → what testing found → transfer to a real program. Record it once and listen back.
+- ☐ **11.2** Draw the system architecture from memory in under 2 minutes, then explain where faults are injected and why.
+- ☐ **11.3** Trace REQ-FI-001 forward (requirement → tests → verdict → evidence), backward (test → requirement) and as a change impact (debounce 100 → 150 ms).
+- ☐ **11.4** Map each XiL level (MIL, SIL, PIL, HIL) to what it can find, and name three things this SIL cannot find.
+- ☐ **11.5** Prepare three STAR stories from the project findings that match a real job advert.
+- ☐ **11.6** Run the 8-minute live demo end to end, including the fallback if a real-time test fails.
+
+**Interview questions**
+- ☐ Walk me through your project in five minutes.
+- ☐ What was the hardest defect you found, and how did you prove the root cause?
+- ☐ What would change if this ran on a HIL bench tomorrow?
+- ☐ What would you do differently if you started again?
+- ☐ Where does this project fall short of a real ECU, and why did you accept that?
+
 ## Cross-cutting lesson: testing timing on a non-real-time OS (Phases 4–7)
 
 Three different timing tests each failed once in about 25 full-suite runs. The analysis showed one systemic cause and two test-design errors:

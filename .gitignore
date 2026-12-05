@@ -14,3 +14,6 @@ htmlcov/
 # Personal working notes for the AI assistant (kept local)
 CLAUDE.md
 .claude/
+
+# Personal interview preparation (kept local)
+interview/
