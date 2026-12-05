@@ -1,0 +1,4 @@
+# Normalise line endings in the repository (CI runs on Linux and Windows)
+* text=auto eol=lf
+*.blf binary
+*.png binary
