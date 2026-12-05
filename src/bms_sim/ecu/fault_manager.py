@@ -19,10 +19,10 @@ kept in RAM of the node object across ECU resets (stands in for NVM).
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
-from typing import Callable
 
 import yaml
 

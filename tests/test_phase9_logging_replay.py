@@ -5,7 +5,6 @@ Recording and replay run on the real-time virtual bus.
 """
 import json
 import re
-import threading
 import time
 
 import can
@@ -17,7 +16,7 @@ from bms_sim.can_layer import CanConfig, create_bus
 from bms_sim.dbc import DbcCodec
 from bms_sim.ecu import BatteryPack, BmsApplication, BmsNode, ModeRequest, ParameterStore
 from bms_sim.restbus import VcuSimulator
-from bms_sim.testkit import BusRecorder, CanObserver
+from bms_sim.testkit import BusRecorder
 from bms_sim.testkit.bus_recorder import RecorderError
 
 CODEC = DbcCodec()
@@ -87,7 +86,7 @@ def test_tc_log_001_recorder_round_trip(vcfg, tmp_path, ext):
     assert [(m.arbitration_id, m.dlc, bytes(m.data)) for m in back] ==            [(m.arbitration_id, m.dlc, bytes(m.data)) for m in sent]
     # ASC stores times relative to the start of the log: compare relative times
     rel = lambda ms: [m.timestamp - ms[0].timestamp for m in ms]                   # noqa: E731
-    assert max(abs(a - b) for a, b in zip(rel(back), rel(live))) < 1e-5
+    assert max(abs(a - b) for a, b in zip(rel(back), rel(live), strict=True)) < 1e-5
 
 
 def test_tc_log_008_recorder_failure_is_loud(vcfg, tmp_path):
@@ -190,7 +189,9 @@ def test_tc_rpl_001_replay_timing_and_filters(vcfg):
         notifier.stop()
     assert {m.arbitration_id for m in got} == {0x200} and result.sent == 50 and result.skipped == 10
     assert [m.data[0] for m in got] == list(range(50))                  # order is exact
-    errors = [abs((g.timestamp - got[0].timestamp) - (s.timestamp - 50.0)) * 1000 for g, s in zip(got, src)]
+    expected = [m for m in src if m.arbitration_id == 0x200]           # compare like with like (strict zip)
+    errors = [abs((g.timestamp - got[0].timestamp) - (e.timestamp - 50.0)) * 1000
+              for g, e in zip(got, expected, strict=True)]
     # Non-RT host: timing is a statistical property. >= 90 % of frames within 5 ms (HIL: 100 % within 0.1 ms) ...
     assert sum(e < 5.0 for e in errors) >= 0.9 * len(errors), [round(e, 1) for e in errors]
     # ... and the tool's self-diagnosis is honest: it never reports less lateness than it caused (+1 ms receive path)
@@ -215,7 +216,7 @@ def _record_drive_session(cfg, path, nvm, inject_ov=False):
 
 def _replay_into_fresh_bms(cfg, path, nvm):
     node = BmsNode(cfg, BmsApplication(ParameterStore(nvm_path=nvm), BatteryPack(initial_soc=80)))
-    with CanObserver(cfg) as obs, BusRecorder(cfg, path.with_name("replayed.blf")) as rec:
+    with BusRecorder(cfg, path.with_name("replayed.blf")) as rec:
         node.start()
         result = Replayer(cfg, path, ids={0x100}).run()   # only the VCU: the BMS under test answers live
         node.stop()

@@ -5,6 +5,7 @@ Timing assertions carry explicit tolerances because a desktop OS is not real-tim
 """
 import time
 import uuid
+from itertools import pairwise
 
 import pytest
 
@@ -54,7 +55,7 @@ def test_tc_com_001_bms_status_cycle_time(net):
     start, overruns0 = time.time(), bms._task.overruns
     time.sleep(3.0)
     frames = obs.frames("BMS_Status", since=start)
-    gaps = [b.timestamp - a.timestamp for a, b in zip(frames, frames[1:])]
+    gaps = [b.timestamp - a.timestamp for a, b in pairwise(frames)]
     expected = DbcCodec().message("BMS_Status").cycle_time / 1000
     diag = f"periods ms={[round(g * 1000, 1) for g in gaps]} task overruns={bms._task.overruns - overruns0}"
     assert len(frames) >= 28, diag
@@ -71,7 +72,7 @@ def test_tc_com_002_alive_counter_increments(net):
     time.sleep(2.0)
     counters = [f.signals["BMS_AliveCounter"] for f in obs.frames("BMS_Status", since=start)]
     assert len(counters) >= 17, "need > 16 frames to see the wrap-around"
-    assert all(b == (a + 1) % 16 for a, b in zip(counters, counters[1:])), counters
+    assert all(b == (a + 1) % 16 for a, b in pairwise(counters)), counters
 
 
 def test_tc_com_003_cell_stats_reflect_plant(net):

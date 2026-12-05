@@ -11,8 +11,7 @@ import random
 
 import pytest
 
-from bms_sim.ecu import (BatteryPack, BmsApplication, BmsState, FaultManager, FaultReason, Injection, ModeRequest,
-                         ParameterStore)
+from bms_sim.ecu import BatteryPack, BmsApplication, BmsState, FaultManager, FaultReason, Injection, ModeRequest, ParameterStore
 from bms_sim.ecu.fault_manager import load_dtc_defs
 from bms_sim.uds import UdsServer
 from bms_sim.uds.dtc_services import make_dtc_services

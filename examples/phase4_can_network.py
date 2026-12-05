@@ -4,6 +4,7 @@ Run:  python examples/phase4_can_network.py
 """
 import logging
 import time
+from itertools import pairwise
 
 from bms_sim.ecu import BmsNode, ModeRequest
 from bms_sim.restbus import VcuSimulator
@@ -55,6 +56,6 @@ with CanObserver() as obs, BmsNode() as bms, VcuSimulator() as vcu:
 
     print(f"\nBMS RX stats: {bms.stats}")
     sts = obs.frames("BMS_Status", since=t0)
-    gaps = [b.timestamp - a.timestamp for a, b in zip(sts, sts[1:])]
+    gaps = [b.timestamp - a.timestamp for a, b in pairwise(sts)]
     print(f"BMS_Status: {len(sts)} frames, cycle mean {sum(gaps) / len(gaps) * 1000:.1f} ms "
           f"(min {min(gaps) * 1000:.1f}, max {max(gaps) * 1000:.1f})")

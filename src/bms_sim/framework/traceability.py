@@ -138,10 +138,36 @@ class TraceRecorder:
     # ------------------------------------------------------------ outputs
     def write(self, out_dir: Path, run_info: dict) -> list[Path]:
         out_dir.mkdir(parents=True, exist_ok=True)
-        files = [self._write_csv(out_dir / "traceability.csv"), self._write_html(out_dir / "traceability.html", run_info)]
+        files = [self._write_csv(out_dir / "traceability.csv"), self._write_html(out_dir / "traceability.html", run_info),
+                 self._write_markdown(out_dir / "summary.md", run_info)]
         if any(r.case for r in self.records.values()):
             files.append(self._write_case_report(out_dir / "test_case_report.html", run_info))
         return files
+
+    def _write_markdown(self, path: Path, run_info: dict) -> Path:
+        """Short summary for CI job pages (GitHub: cat summary.md >> $GITHUB_STEP_SUMMARY)."""
+        s = self.summary()
+        outcomes = defaultdict(int)
+        for r in self.records.values():
+            outcomes[r.outcome] += 1
+        ok = s["failed"] == 0 and s["orphans"] == 0 and s["unknown_refs"] == 0 and s["coverage_pct"] == 100.0
+        scope = f"{run_info.get('profile', '')}, suite {run_info.get('suite', 'all')}"
+        lines = [f"## {'✅' if ok else '❌'} Requirements traceability ({scope})",
+                 "",
+                 "| Implemented reqs covered | Reqs passed | Reqs failed | Not covered | Orphan tests | Test cases |",
+                 "|---|---|---|---|---|---|",
+                 f"| {s['coverage_pct']} % ({s['covered']}/{s['implemented']}) | {s['passed']} | {s['failed']} | "
+                 f"{s['not_covered']} | {s['orphans']} | {s['tests']} ({', '.join(f'{v} {k}' for k, v in sorted(outcomes.items()))}) |",
+                 ""]
+        flagged = [row for row in self.matrix() if row["verdict"] in ("FAILED", "NOT COVERED")]
+        if flagged:
+            lines += ["| Requirement | Verdict | Status | Text |", "|---|---|---|---|"]
+            lines += [f"| {r['req'].id} | {r['verdict']} | {r['req'].status} | {r['req'].text} |" for r in flagged]
+        failed = [r for r in self.records.values() if r.outcome in ("failed", "error")]
+        if failed:
+            lines += ["", "**Failed tests**", ""] + [f"- `{r.test_id}`: {r.message[:200]}" for r in failed]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
 
     def _write_csv(self, path: Path) -> Path:
         with open(path, "w", newline="", encoding="utf-8") as f:

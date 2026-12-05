@@ -15,8 +15,8 @@ from __future__ import annotations
 import logging
 import threading
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import can
 
@@ -72,7 +72,7 @@ class BmsNode:
         self._alive = {n: 0 for n in TX_MESSAGES}
         self._last_vcu_rx: float | None = None
         self._last_vcu_counter: int | None = None
-        from bms_sim.uds import UdsServer          # local imports avoid an import cycle uds <-> ecu
+        from bms_sim.uds import UdsServer  # local imports avoid an import cycle uds <-> ecu
         from bms_sim.uds.dtc_services import make_dtc_services
         self.diag_handler = diag_handler           # test double; None = real UDS server
         self.uds = UdsServer(self.app.params, conditions_ok=lambda: self.app.contactor == ContactorState.OPEN)
@@ -85,7 +85,7 @@ class BmsNode:
         self._task = CyclicTask("bms_10ms", TASK_PERIOD_S, self._cycle)
 
     # ---------------- lifecycle ----------------
-    def start(self) -> "BmsNode":
+    def start(self) -> BmsNode:
         self._task.start()
         return self
 

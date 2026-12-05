@@ -4,6 +4,7 @@ Run:  python examples/phase6_uds_demo.py      (takes ~10 s because it demonstrat
 """
 import logging
 import time
+from itertools import pairwise
 
 from bms_sim.ecu import BmsNode, ModeRequest
 from bms_sim.restbus import VcuSimulator
@@ -71,7 +72,7 @@ with CanObserver() as obs, BmsNode() as bms, VcuSimulator() as vcu, UdsTester() 
     call(t, "Hard reset", "11 01")
     time.sleep(0.5)
     st = obs.frames("BMS_Status", since=t_reset - 0.15)      # include the last frame BEFORE the reset
-    gaps = [b.timestamp - a.timestamp for a, b in zip(st, st[1:])]
+    gaps = [b.timestamp - a.timestamp for a, b in pairwise(st)]
     print(f"  BMS_Status silent for {max(gaps) * 1000:.0f} ms during reboot; alive counters around reset: "
           f"{[f.signals['BMS_AliveCounter'] for f in st][:6]}")
     call(t, "Write after reset (session?)", "2E 02 03 6E")

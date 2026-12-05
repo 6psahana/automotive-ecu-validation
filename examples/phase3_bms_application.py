@@ -7,8 +7,7 @@ Scenario C: read/write ECU parameters (valid, read-only, out of range)
 Run:  python examples/phase3_bms_application.py
 """
 from bms_sim.dbc import DbcCodec
-from bms_sim.ecu import (BatteryPack, BmsApplication, BmsState, ContactorState, ModeRequest,
-                         ParamError, ParameterStore)
+from bms_sim.ecu import BatteryPack, BmsApplication, BmsState, ModeRequest, ParamError, ParameterStore
 
 codec = DbcCodec()
 

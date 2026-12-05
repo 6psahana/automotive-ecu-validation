@@ -32,7 +32,7 @@ class VcuSimulator:
         self._lock = threading.Lock()
         self._task = CyclicTask("vcu_50ms", self.codec.message("VCU_Command").cycle_time / 1000.0, self._cycle)
 
-    def start(self) -> "VcuSimulator":
+    def start(self) -> VcuSimulator:
         self._task.start()
         return self
 

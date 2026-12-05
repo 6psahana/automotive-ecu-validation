@@ -7,6 +7,31 @@ name = "bms-ecu-simulator"
 version = "0.1.0"
 description = "SIL-level Battery Management System ECU simulator with CAN, DBC, UDS and a pytest validation framework"
 requires-python = ">=3.11"
+readme = "README.md"
+dependencies = [
+    "python-can>=4.4",
+    "cantools>=39.4",
+    "PyYAML>=6.0",
+    "can-isotp>=2.0",
+    "udsoncan>=1.23",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-html>=4.1", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 140                     # project convention; long hex/table lines read better unwrapped
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/bms_sim/analysis/dashboard.py" = ["E501"]   # embedded HTML/JS template
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

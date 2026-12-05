@@ -36,7 +36,7 @@ class BusRecorder:
         self.dropped = 0
         self._error: Exception | None = None
 
-    def start(self) -> "BusRecorder":
+    def start(self) -> BusRecorder:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._bus = create_bus(self.cfg)
         self._writer = can.Logger(str(self.path))
@@ -67,7 +67,7 @@ class BusRecorder:
             log.info("recorded %d frames to %s", self.frames, self.path)
         return self.path
 
-    def __enter__(self) -> "BusRecorder":
+    def __enter__(self) -> BusRecorder:
         return self.start()
 
     def __exit__(self, *exc) -> None:

@@ -12,12 +12,22 @@ Functional requests: NRCs 0x11 / 0x12 / 0x31 / 0x7E / 0x7F are suppressed (no re
 from __future__ import annotations
 
 import random
-from typing import Callable
+from collections.abc import Callable
 
 from bms_sim.ecu.parameters import Access, ParamError, ParameterStore
 
-from .constants import (NEGATIVE_RESPONSE_SID, P2_SERVER_MAX_MS, P2_STAR_SERVER_MAX_MS, POSITIVE_RESPONSE_OFFSET,
-                        S3_SERVER_S, SUPPRESS_POS_RSP_BIT, SUPPRESSED_FOR_FUNCTIONAL, Nrc, Session, Sid)
+from .constants import (
+    NEGATIVE_RESPONSE_SID,
+    P2_SERVER_MAX_MS,
+    P2_STAR_SERVER_MAX_MS,
+    POSITIVE_RESPONSE_OFFSET,
+    S3_SERVER_S,
+    SUPPRESS_POS_RSP_BIT,
+    SUPPRESSED_FOR_FUNCTIONAL,
+    Nrc,
+    Session,
+    Sid,
+)
 from .did_codec import DidLengthError, DidValueError, decode_did, encode_did
 from .security import compute_key
 

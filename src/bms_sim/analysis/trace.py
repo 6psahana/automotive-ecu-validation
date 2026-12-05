@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
-from typing import Callable, Iterable
 
 import can
 
@@ -81,7 +82,7 @@ class Trace:
                 self._by_name[f.name].append(f)
 
     @classmethod
-    def from_file(cls, path: Path | str, codec: DbcCodec | None = None) -> "Trace":
+    def from_file(cls, path: Path | str, codec: DbcCodec | None = None) -> Trace:
         with can.LogReader(str(path)) as reader:
             return cls(list(reader), codec, source=str(path))
 
@@ -106,7 +107,7 @@ class Trace:
                 continue
             frames = self.frames_of(msg.name)
             st = CycleStats(msg.name, msg.frame_id, float(msg.cycle_time), tolerance_pct, len(frames))
-            periods = [(b.t, (b.t - a.t) * 1000) for a, b in zip(frames, frames[1:])]
+            periods = [(b.t, (b.t - a.t) * 1000) for a, b in pairwise(frames)]
             if periods:
                 values = [p for _, p in periods]
                 st.mean_ms, st.min_ms, st.max_ms = statistics.fmean(values), min(values), max(values)
@@ -121,7 +122,7 @@ class Trace:
     def alive_counter_errors(self, message: str, signal: str, modulo: int = 16) -> list[tuple[float, int, int]]:
         frames = self.frames_of(message)
         errors = []
-        for a, b in zip(frames, frames[1:]):
+        for a, b in pairwise(frames):
             prev, cur = int(numeric(a.signals[signal])), int(numeric(b.signals[signal]))
             if cur != (prev + 1) % modulo:
                 errors.append((b.t, prev, cur))

@@ -9,10 +9,8 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
-
-import can
 
 from bms_sim.can_layer import CanConfig, create_bus
 from bms_sim.dbc import DbcCodec, InvalidFrameError
@@ -40,7 +38,7 @@ class CanObserver:
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="observer", daemon=True)
 
-    def start(self) -> "CanObserver":
+    def start(self) -> CanObserver:
         self._thread.start()
         return self
 

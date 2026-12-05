@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 import can
 
@@ -74,7 +74,7 @@ class Replayer:
         return self.result
 
     # ------------------------------------------------------------ background
-    def start(self) -> "Replayer":
+    def start(self) -> Replayer:
         self._thread = threading.Thread(target=self.run, name="replayer", daemon=True)
         self._thread.start()
         return self

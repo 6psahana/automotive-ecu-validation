@@ -1,8 +1,17 @@
 """Phase 3 tests: ECU memory, plant model and BMS application logic (simulated time)."""
 import pytest
 
-from bms_sim.ecu import (BatteryPack, BmsApplication, BmsState, ContactorState, FaultReason, ModeRequest,
-                         ParamError, ParamErrorCode, ParameterStore)
+from bms_sim.ecu import (
+    BatteryPack,
+    BmsApplication,
+    BmsState,
+    ContactorState,
+    FaultReason,
+    ModeRequest,
+    ParamError,
+    ParamErrorCode,
+    ParameterStore,
+)
 from bms_sim.ecu.plant import ocv
 
 

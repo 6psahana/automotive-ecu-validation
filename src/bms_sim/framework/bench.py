@@ -91,7 +91,7 @@ class Bench:
         self.settle_s = settle_s
         self.trace_path = trace_path
 
-    def __enter__(self) -> "Bench":
+    def __enter__(self) -> Bench:
         if self.trace_path:                     # first on, last off: the trace contains the whole test
             self.recorder = BusRecorder(self.cfg, self.trace_path).start()
         self.observer = CanObserver(self.cfg).start()

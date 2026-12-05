@@ -180,6 +180,25 @@ Status: ☐ open · ☑ answered and reviewed
 - ☐ Why should a test framework keep the bus log of a failing test automatically?
 - ☐ What do you look at first when you open a CAN trace from a failed test drive?
 
+## Phase 10: CI pipeline, packaging and documentation
+
+**Exercises**
+- ☐ **10.1** Push the repository to GitHub and watch the pipeline. Open the job summary of the regression job and download the `test-reports-*` artifact.
+- ☐ **10.2** Break a requirement link on a branch (cite `REQ-UDS-999` in a docstring) and open a pull request. Which job fails, and how fast?
+- ☐ **10.3** Remove `REALTIME_NAMES` matching for `create_bus` in the plugin and run `pytest -m unit`. Explain the error you get and why this guard matters for CI.
+- ☐ **10.4** Add a nightly job that runs the real-time tests 10 times (`for i in 1..10`) and uploads the bus logs. What would you do with the results?
+- ☐ **10.5** Draw your own version of the architecture diagram from memory, then compare it with docs/architecture.md.
+- ☐ **10.6** Present the README to a friend in 3 minutes. Which questions did they ask?
+
+**Interview questions**
+- ☐ Describe your CI pipeline. Why does it run the unit tests on 4 OS/Python combinations but the real-time tests only once per OS?
+- ☐ How do you handle flaky tests in CI? (Classify, instrument, never auto-retry, quarantine only with a ticket.)
+- ☐ What belongs in the CI artifacts of an automotive test run? (Reports, logs, bus traces, traceability, the exact SW/config versions.)
+- ☐ How would this pipeline change for a HIL bench? (Self-hosted runner at the bench, bench reservation, flashing step, hardware health checks, nightly instead of per-commit.)
+- ☐ How do you guarantee that unit tests stay deterministic as the code base grows? (Enforced classification: here a unit test that opens a bus fails.)
+- ☐ Why is static analysis (lint) part of a test engineer's pipeline? Give an example where lint found a real test bug. (Here: a `zip()` over lists of unequal length that hid a wrong comparison.)
+- ☐ What does a reviewer look for in an architecture document?
+
 ## Cross-cutting lesson: testing timing on a non-real-time OS (Phases 4–7)
 
 Three different timing tests each failed once in about 25 full-suite runs. The analysis showed one systemic cause and two test-design errors:

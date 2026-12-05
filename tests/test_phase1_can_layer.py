@@ -3,6 +3,7 @@
 Req IDs are placeholders until the requirements spec is written in Phase 8.
 """
 import time
+from itertools import pairwise
 
 import can
 import pytest
@@ -62,7 +63,7 @@ def test_tc_can_003_periodic_cycle_time(nodes):
             stamps.append(msg.timestamp)
     finally:
         task.stop()
-    gaps = [b - a for a, b in zip(stamps, stamps[1:])]
+    gaps = [b - a for a, b in pairwise(stamps)]
     # Desktop OS scheduling jitter: use the mean for the pass/fail and log the extremes.
     mean_gap = sum(gaps) / len(gaps)
     print(f"cycle mean={mean_gap*1000:.1f} ms min={min(gaps)*1000:.1f} max={max(gaps)*1000:.1f}")

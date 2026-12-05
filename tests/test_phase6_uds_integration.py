@@ -5,6 +5,7 @@ These prove the end-to-end chain and the effects diagnostics have on the running
 """
 import time
 import uuid
+from itertools import pairwise
 
 import pytest
 from udsoncan.exceptions import NegativeResponseException
@@ -101,7 +102,7 @@ def test_tc_udsi_005_ecu_reset_effects(rig):
     assert t.raw("11 01") == bytes.fromhex("5101")
     time.sleep(ECU_BOOT_TIME_S + 0.3)
     frames = obs.frames("BMS_Status", since=t_reset - 0.15)
-    gaps = [b.timestamp - a.timestamp for a, b in zip(frames, frames[1:])]
+    gaps = [b.timestamp - a.timestamp for a, b in pairwise(frames)]
     assert max(gaps) >= ECU_BOOT_TIME_S
     i = gaps.index(max(gaps)) + 1
     assert frames[i].signals["BMS_AliveCounter"] == 0

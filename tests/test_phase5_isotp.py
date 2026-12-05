@@ -6,6 +6,7 @@ Part B: interoperability against an independent implementation (can-isotp librar
 """
 import time
 import uuid
+from itertools import pairwise
 
 import isotp
 import pytest
@@ -101,7 +102,7 @@ class TestSegmentation:
         trace = exchange(IsoTpEndpoint(), IsoTpEndpoint(IsoTpParams(st_min_ms=20)), bytes(62))
         cf_times = [t for d, t, f in trace if d == "S>R" and f[0] >> 4 == 2]
         assert len(cf_times) == 8
-        assert min(b - a for a, b in zip(cf_times, cf_times[1:])) >= 0.020 - 1e-9
+        assert min(b - a for a, b in pairwise(cf_times)) >= 0.020 - 1e-9
 
 
 class TestErrorHandling:

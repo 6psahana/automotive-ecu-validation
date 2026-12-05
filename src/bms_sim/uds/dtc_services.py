@@ -9,7 +9,7 @@ Supported 0x19 sub-functions:
 """
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from bms_sim.ecu.fault_manager import AVAILABILITY_MASK, SNAPSHOT_PARAMS, FaultManager
 from bms_sim.ecu.parameters import ParameterStore

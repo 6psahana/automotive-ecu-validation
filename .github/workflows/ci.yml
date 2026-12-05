@@ -1,0 +1,133 @@
+# CI pipeline: static checks -> deterministic unit tests (OS x Python matrix) -> full regression with
+# traceability on Linux and Windows -> examples. No automatic test reruns: a flaky test is a finding.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"        # weekly: catches dependency drift (python-can, cantools, udsoncan releases)
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUNBUFFERED: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  static:
+    name: Lint + data consistency
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: Lint (ruff)
+        run: ruff check src tests examples
+      - name: DBC, parameter, DTC and profile files load
+        run: |
+          python -c "from bms_sim.dbc import DbcCodec; print(len(DbcCodec().db.messages), 'DBC messages')"
+          python -c "from bms_sim.ecu.parameters import load_param_defs; print(len(load_param_defs()), 'parameters')"
+          python -c "from bms_sim.ecu.fault_manager import load_dtc_defs; print(len(load_dtc_defs()), 'DTCs')"
+          python -c "from bms_sim.framework import load_profile; [load_profile(p) for p in ('sil', 'hil_vector_template')]"
+      - name: Requirement links (collection fails on unknown requirement IDs or duplicate YAML case IDs)
+        run: pytest --collect-only -q -p no:cacheprovider
+
+  unit:
+    name: Unit (${{ matrix.os }}, py${{ matrix.python }})
+    needs: static
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: Deterministic tests (simulated time; a unit test that opens a CAN bus fails by design)
+        run: pytest -m unit -p no:cacheprovider --junitxml=reports/junit-unit.xml
+
+  regression:
+    name: Full regression (${{ matrix.os }})
+    needs: unit
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: All tests incl. real-time virtual-bus tests, with traceability
+        run: >
+          pytest -p no:cacheprovider
+          --html=reports/report.html --self-contained-html
+          --junitxml=reports/junit.xml
+      - name: Publish traceability summary
+        if: always()
+        shell: bash
+        run: cat reports/summary.md >> "$GITHUB_STEP_SUMMARY" || echo "no summary written" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload reports, logs and bus logs of failed tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ matrix.os }}
+          path: |
+            reports/
+            logs/pytest.log
+          retention-days: 30
+
+  examples:
+    name: Examples + trace dashboard
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: Run every phase demo (documentation must not rot)
+        shell: bash
+        run: |
+          set -e
+          for f in examples/phase*.py; do echo "::group::$f"; python "$f"; echo "::endgroup::"; done
+      - name: Analyse the recorded session (informational, timing on shared runners is not a product verdict)
+        run: python -m bms_sim.analysis logs/phase9_session.blf --html reports/phase9_dashboard.html || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-trace-and-dashboard
+          path: |
+            logs/phase9_*.blf
+            logs/phase9_*.asc
+            reports/phase9_dashboard.html
+          retention-days: 30

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import fnmatch
 import html
+import inspect
+import re
 from pathlib import Path
 
 import pytest
@@ -22,7 +24,11 @@ from .bench import Bench, load_profile
 from .traceability import REQ_PATTERN, ROOT, TestRecord, TraceRecorder, load_requirements, now_str, test_id_from_name
 
 SUITE_FILE = ROOT / "config" / "test_suites.yaml"
-REALTIME_FIXTURES = {"net", "rig", "diag_net", "bench"}
+# A test is "realtime" if it uses the virtual CAN bus (threads, wall-clock timing); otherwise "unit"
+# (pure logic on simulated time: deterministic, fast). The guard fixture below enforces the split.
+REALTIME_FIXTURES = {"nodes", "net", "rig", "diag_net", "bench", "vcfg"}
+REALTIME_NAMES = re.compile(r"\b(create_bus|can\.Bus|can\.interface\.Bus|BmsNode|CanObserver|VcuSimulator|UdsTester|"
+                            r"Bench|BusRecorder|Replayer|_record_drive_session|_replay_into_fresh_bms)\b")
 _recorder_key = pytest.StashKey[TraceRecorder]()
 
 
@@ -81,7 +87,8 @@ def pytest_collection_modifyitems(session, config, items):
         if nr is not None and not nr.args:
             raise pytest.UsageError(f"{item.nodeid}: no_requirement needs a reason")
         item.user_properties.extend([("test_id", test_id), ("requirements", " ".join(reqs))])
-        item.add_marker(pytest.mark.realtime if REALTIME_FIXTURES & set(item.fixturenames) else pytest.mark.unit)
+        if item.get_closest_marker("realtime") is None:
+            item.add_marker(pytest.mark.realtime if _uses_bus(item) else pytest.mark.unit)
 
         if patterns is not None and not _in_suite(test_id, reqs, patterns, recorder):
             deselected.append(item)
@@ -99,6 +106,15 @@ def pytest_collection_modifyitems(session, config, items):
                                 "; ".join(f"{k} <- {', '.join(v)}" for k, v in unknown.items()))
 
 
+def _uses_bus(item) -> bool:
+    if REALTIME_FIXTURES & set(item.fixturenames):
+        return True
+    try:
+        return bool(REALTIME_NAMES.search(inspect.getsource(item.function)))
+    except (AttributeError, OSError, TypeError):
+        return False
+
+
 def _in_suite(test_id, reqs, patterns, recorder) -> bool:
     for p in patterns:
         if p == "@safety":
@@ -113,6 +129,19 @@ def _in_suite(test_id, reqs, patterns, recorder) -> bool:
 @pytest.fixture(scope="session")
 def profile(pytestconfig) -> dict:
     return pytestconfig._bms_profile
+
+
+@pytest.fixture(autouse=True)
+def _unit_tests_stay_off_the_bus(request, monkeypatch):
+    """Enforces the classification: a test marked 'unit' that opens a CAN bus fails immediately."""
+    if request.node.get_closest_marker("unit") is not None:
+        from can.interfaces.virtual import VirtualBus
+
+        def refuse(*_a, **_k):
+            raise RuntimeError(f"{request.node.nodeid} is classified 'unit' but opened a CAN bus; "
+                               "mark it @pytest.mark.realtime")
+        monkeypatch.setattr(VirtualBus, "__init__", refuse)
+    yield
 
 
 @pytest.hookimpl(wrapper=True)

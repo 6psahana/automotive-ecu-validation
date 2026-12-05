@@ -61,7 +61,7 @@ class UdsTester:
         self.conn = PythonIsoTpConnection(self.stack)
         self.client = Client(self.conn, config=client_config())
 
-    def __enter__(self) -> "UdsTester":
+    def __enter__(self) -> UdsTester:
         self.client.open()
         return self
 
