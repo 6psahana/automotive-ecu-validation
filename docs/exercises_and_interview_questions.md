@@ -160,6 +160,26 @@ Status: ☐ open · ☑ answered and reviewed
 - ☐ Smoke vs. regression vs. safety suite: how do you select them, and when does each run in CI?
 - ☐ How do you map these tests to ASPICE SWE.4, SWE.5 and SWE.6?
 
+## Phase 9: Bus logging, offline trace analysis, replay and dashboard
+
+**Exercises**
+- ☐ **9.1** Run `python examples/phase9_logging_replay.py`. Open `logs/phase9_session.asc` in a text editor and find the frame where `BMS_State` changes to Fault (byte 6, low nibble = 4). Decode it by hand.
+- ☐ **9.2** Run `python -m bms_sim.analysis logs/phase9_session.blf --tolerance 5`. Which messages fail now, and is that a product defect or a test-environment limit?
+- ☐ **9.3** Add an analyzer check: the reaction time from the first `BMS_MaxCellVoltage` > 4.25 V to `BMS_State = Fault`. Which signal limits the accuracy of this measurement (hint: the cycle time)?
+- ☐ **9.4** Make a YAML case fail on purpose and find its BLF in `reports/bus_logs/`. Analyze it with the CLI.
+- ☐ **9.5** Replay the session with `exclude_ids={0x100}` into an analysis script instead of a BMS. What is this kind of replay good for?
+- ☐ **9.6** Revert `runtime.py` to `Event.wait` and run TC-COM-001 and the CLI on a recording. Explain in your own words why the mean-period test passed while each frame jittered by ±15 %.
+- ☐ **9.7** Design (on paper) how you would make the Phase 7 OV fault reproducible by replay. What would you have to log, and in which format (MDF4 / XCP)?
+
+**Interview questions**
+- ☐ ASC vs. BLF vs. MDF4: when do you use which? (ASC: readable and diff-able. BLF: compact, Vector exchange format. MDF4: ASAM standard for measurement data incl. ECU internals via XCP.)
+- ☐ What can a bus replay reproduce, and what can it not? How do you test a defect that was found in a test-drive log?
+- ☐ A test checks the mean cycle time and passes, but per-frame analysis shows ±15 % jitter. Which test was wrong: the test, the requirement, or both? (The oracle was too weak, and the requirement was ambiguous about mean vs. per frame. Clarify it with the requirement owner.)
+- ☐ How do you verify your own test tools? What is tool qualification / tool confidence (ISO 26262-8 clause 11, TCL)?
+- ☐ Your timing test fails 1 in 15 runs because the host stalls. What are your options? (Statistical criteria, one-directional checks, an INCONCLUSIVE verdict, or moving the timing test to HIL. Never a blind retry.)
+- ☐ Why should a test framework keep the bus log of a failing test automatically?
+- ☐ What do you look at first when you open a CAN trace from a failed test drive?
+
 ## Cross-cutting lesson: testing timing on a non-real-time OS (Phases 4–7)
 
 Three different timing tests each failed once in about 25 full-suite runs. The analysis showed one systemic cause and two test-design errors:

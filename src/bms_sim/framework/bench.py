@@ -22,7 +22,7 @@ import yaml
 from bms_sim.can_layer import CanConfig
 from bms_sim.ecu import BatteryPack, BmsApplication, BmsNode, Injection, ParameterStore
 from bms_sim.restbus import VcuSimulator
-from bms_sim.testkit import CanObserver, UdsTester
+from bms_sim.testkit import BusRecorder, CanObserver, UdsTester
 
 PROFILE_DIR = Path(__file__).resolve().parents[3] / "config" / "profiles"
 
@@ -77,8 +77,10 @@ class HardwareDut:
 
 
 class Bench:
-    def __init__(self, profile: dict, nvm_dir: Path | None = None, settle_s: float = 0.5):
+    def __init__(self, profile: dict, nvm_dir: Path | None = None, settle_s: float = 0.5,
+                 trace_path: Path | None = None):
         self.profile = profile
+        self.recorder = None
         self.cfg = can_config_for(profile)
         self.tolerance_s = profile.get("timing_tolerance_s", 0.03)
         self._tmp = None
@@ -87,8 +89,11 @@ class Bench:
             nvm_dir = Path(self._tmp.name)
         self.dut = SimulatedDut(self.cfg, nvm_dir / "nvm.json") if profile["dut"] == "simulated" else HardwareDut(profile)
         self.settle_s = settle_s
+        self.trace_path = trace_path
 
     def __enter__(self) -> "Bench":
+        if self.trace_path:                     # first on, last off: the trace contains the whole test
+            self.recorder = BusRecorder(self.cfg, self.trace_path).start()
         self.observer = CanObserver(self.cfg).start()
         self.dut.start()
         self.vcu = VcuSimulator(self.cfg).start()
@@ -101,5 +106,7 @@ class Bench:
         self.vcu.stop()
         self.dut.stop()
         self.observer.stop()
+        if self.recorder:
+            self.recorder.stop()
         if self._tmp:
             self._tmp.cleanup()

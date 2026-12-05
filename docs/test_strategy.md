@@ -77,6 +77,9 @@ test case ──> Bench ──┬─ observer (CanObserver)   bus trace
 - **Measure on the bus.** Use the timestamps of the request's last frame and the response's first frame, not the PC round trip (TC-UDS-070).
 - **Use explicit tolerances.** `timing_tolerance_s` lives in the profile: 30 ms on SIL, tighter on HIL.
 - **Instrument instead of retrying.** Flaky tests print the scheduler overruns and RX statistics. There is no automatic rerun, because a rerun hides real defects.
+- **Check every period, not only the mean.** In Phase 9, per-frame trace analysis found that the 10 ms ECU task never really ran every 10 ms. `threading.Event.wait()` on Windows follows the ~15.6 ms timer tick, so frames jittered by ±15 %. The Phase 4 test passed anyway because it only checked the mean period. After the fix (`time.sleep` slices), task overruns dropped from about 600 to about 15 per 20 s. TC-COM-001 now also checks each period: at least 90 % must be inside ±10 % (HIL: 100 %).
+- **Robust oracles under host stalls.** The host occasionally stalls the process for 20–200 ms (seen in plain scripts too, with both schedulers). Timing assertions in SIL therefore use (a) statistical criteria or (b) the direction a stall cannot produce. For example, precharge may never be *shorter* than 300 ms, and a stall can only make it longer. Functional assertions (state sequence, order, content) stay exact.
+- **Bus logs as evidence.** Every bench test records the whole bus to BLF. The log is kept when the test fails (or with `--keep-bus-logs`) and can be analyzed offline with `python -m bms_sim.analysis <log> --html <out>`.
 
 ## 7. Entry and exit criteria
 
@@ -110,5 +113,7 @@ The full DEBUG log of each run is written to `logs/pytest.log`.
 |---|---|
 | REQ-DTC-008 DTC aging | Planned, not implemented. Shown as NOT COVERED. |
 | REQ-SEC-001 security delay across reset | Planned. Caution: in the simulator the attempt counter and the delay live in the UDS server object, which survives the simulated reset. A test would pass **by accident**. A real ECU loses RAM on reset, so the counter must be stored in NVM. This is a simulation artefact, not a feature. |
-| One unexplained single failure of TC-UDSI-006 | Instrumented, not reproduced (exercise 6.5) |
+| One unexplained single failure of TC-UDSI-006 | Instrumented, not reproduced (exercise 6.5). Likely explained by the Phase 9 scheduler finding and host stalls. |
+| Host stalls of 20–200 ms on a busy Windows PC | Environmental. TC-COM-001 failed once in 14 isolated runs with a "skipped frame". The diagnostics are attached to the assertion. Strict timing belongs on HIL. |
+| Test tools (analyzer, replayer, recorder) | Verified against REQ-TOOL-001…009 with synthetic oracles. This is a conceptual tool-confidence argument, not an ISO 26262-8 tool qualification. |
 | Safety tags | Conceptual. They mark requirements that would be derived from a safety goal. There is no ASIL decomposition. |

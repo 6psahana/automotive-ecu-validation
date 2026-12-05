@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from .bench import load_profile
+from .bench import Bench, load_profile
 from .traceability import REQ_PATTERN, ROOT, TestRecord, TraceRecorder, load_requirements, now_str, test_id_from_name
 
 SUITE_FILE = ROOT / "config" / "test_suites.yaml"
@@ -31,6 +31,8 @@ def pytest_addoption(parser):
     g.addoption("--profile", default="sil", help="bench profile from config/profiles (default: sil)")
     g.addoption("--suite", default=None, help="run only a suite from config/test_suites.yaml")
     g.addoption("--trace-dir", default=str(ROOT / "reports"), help="output directory for traceability reports")
+    g.addoption("--keep-bus-logs", action="store_true",
+                help="keep the bus log (.blf) of every bench test, not only of failed ones")
 
 
 def pytest_configure(config):
@@ -113,6 +115,29 @@ def profile(pytestconfig) -> dict:
     return pytestconfig._bms_profile
 
 
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    setattr(item, f"rep_{report.when}", report)     # lets fixtures see the test outcome at teardown
+    return report
+
+
+@pytest.fixture
+def bench(profile, request):
+    """A started Bench. The whole bus is logged; the log is kept only if the test fails
+    (like a logger 'trigger on error'), so a failure always comes with its evidence."""
+    name = _test_id_of(request.node).replace("/", "_")
+    log_path = Path(request.config.getoption("--trace-dir")) / "bus_logs" / f"{name}.blf"
+    with Bench(profile, trace_path=log_path) as b:
+        yield b
+    rep = getattr(request.node, "rep_call", None)
+    failed = rep is None or rep.failed
+    if failed or request.config.getoption("--keep-bus-logs"):
+        request.node.user_properties.append(("bus_log", str(log_path)))
+    else:
+        log_path.unlink(missing_ok=True)
+
+
 # ---------------------------------------------------------------------------- results
 def pytest_runtest_logreport(report):
     config = _config_holder.get("config")
@@ -125,6 +150,8 @@ def pytest_runtest_logreport(report):
     props = dict(report.user_properties)
     if "steps" in props:
         rec.steps, rec.case = props["steps"], props.get("case")
+    if "bus_log" in props:
+        rec.bus_log = props["bus_log"]
     if report.when == "call" or report.outcome != "passed":
         outcome = report.outcome if report.when == "call" else ("error" if report.failed else report.outcome)
         recorder.set_result(report.nodeid, outcome, report.duration,
@@ -168,6 +195,9 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     for row in failed + gaps:
         r = row["req"]
         tr.write_line(f"  {row['verdict']:<12} {r.id}{' (planned)' if r.status == 'planned' else ''}  {r.text[:80]}")
+    for rec in recorder.records.values():
+        if rec.bus_log and rec.outcome in ("failed", "error"):
+            tr.write_line(f"  bus log of failed {rec.test_id}: {rec.bus_log}")
     for o in recorder.orphans():
         tr.write_line(f"  ORPHAN       {o.nodeid}")
     for f in getattr(config, "_bms_trace_files", []):

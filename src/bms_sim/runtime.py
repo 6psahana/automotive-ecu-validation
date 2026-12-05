@@ -3,6 +3,11 @@
 Deadline-based scheduling: the next wake-up is computed from the previous *deadline*, not from
 "now", so timing errors do not accumulate (no drift). Jitter still exists because Windows/Linux
 desktops are not real-time operating systems.
+
+Windows pitfall (found in Phase 9 by per-frame trace analysis): threading.Event.wait(timeout) is
+bound to the system timer tick (~15.6 ms), so a "10 ms" wait lasts 6-25 ms. time.sleep() uses a
+high-resolution timer (~1 ms) since Python 3.11. The task therefore sleeps with time.sleep() in
+short slices and checks the stop flag between them.
 """
 from __future__ import annotations
 
@@ -44,4 +49,11 @@ class CyclicTask:
                 self.overruns += 1
                 deadline = time.monotonic()
                 continue
-            self._stop.wait(delay)
+            self._sleep_until(deadline)
+
+    def _sleep_until(self, deadline: float) -> None:
+        while not self._stop.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(remaining, 0.02))       # slices: stop() stays responsive

@@ -63,6 +63,7 @@ class TestRecord:
     message: str = ""
     steps: list[dict] = field(default_factory=list)       # data-driven cases only
     case: dict | None = None
+    bus_log: str = ""                                    # kept bus log (failed tests / --keep-bus-logs)
 
 
 class TraceRecorder:
@@ -206,7 +207,8 @@ td,th{{border:1px solid #d0d7de;padding:6px 8px;text-align:left;vertical-align:t
 <p><b>Objective:</b> {html.escape(c.get('objective', ''))}</p>
 <h3>Preconditions</h3><table><tr><th>#</th><th>Action</th><th>Expected</th><th>Actual</th><th>Result</th></tr>{table(pre)}</table>
 <h3>Test steps</h3><table><tr><th>#</th><th>Action</th><th>Expected</th><th>Actual</th><th>Result</th></tr>{table(body)}</table>
-{f'<p style="color:#cf222e"><b>Failure:</b> {html.escape(r.message[:500])}</p>' if r.message else ''}""")
+{f'<p style="color:#cf222e"><b>Failure:</b> {html.escape(r.message[:500])}</p>' if r.message else ''}
+{f'<p><b>Bus log:</b> <code>{html.escape(r.bus_log)}</code></p>' if r.bus_log else ''}""")
         path.write_text(f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>BMS Test Case Report</title>
 <style>body{{font:14px system-ui,sans-serif;margin:24px;color:#1f2328}}table{{border-collapse:collapse;width:100%;margin-bottom:12px}}
 td,th{{border:1px solid #d0d7de;padding:5px 8px;text-align:left;vertical-align:top}}th{{background:#f6f8fa}}

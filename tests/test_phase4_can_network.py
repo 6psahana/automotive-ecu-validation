@@ -43,16 +43,25 @@ def go_drive(obs, bms, vcu, load=100.0):
 
 # ---------------------------------------------------------------- transmission
 def test_tc_com_001_bms_status_cycle_time(net):
-    """REQ-COM-001: BMS_Status is sent with its DBC cycle time (100 ms) +/- 10 % (mean)."""
-    obs, *_ = net
-    start = time.time()
-    time.sleep(1.6)
+    """REQ-COM-001: BMS_Status is sent with its DBC cycle time (100 ms) +/- 10 % without skipped frames.
+
+    Acceptance on a non-real-time OS (see docs/test_strategy.md section 6):
+      mean period inside +/-10 %, no gap >= 2 cycles, and >= 90 % of the individual periods inside +/-10 %.
+    The per-period check was added in Phase 9: the mean alone hid a +/-15 ms scheduler defect.
+    A HIL with a real-time ECU would require 100 % of the periods inside the tolerance.
+    """
+    obs, bms, _ = net
+    start, overruns0 = time.time(), bms._task.overruns
+    time.sleep(3.0)
     frames = obs.frames("BMS_Status", since=start)
     gaps = [b.timestamp - a.timestamp for a, b in zip(frames, frames[1:])]
     expected = DbcCodec().message("BMS_Status").cycle_time / 1000
-    assert len(frames) >= 14
-    assert expected * 0.9 <= sum(gaps) / len(gaps) <= expected * 1.1
-    assert max(gaps) < expected * 2, "a frame was skipped"
+    diag = f"periods ms={[round(g * 1000, 1) for g in gaps]} task overruns={bms._task.overruns - overruns0}"
+    assert len(frames) >= 28, diag
+    assert max(gaps) < expected * 2, "a frame was skipped: " + diag
+    assert expected * 0.9 <= sum(gaps) / len(gaps) <= expected * 1.1, diag
+    inside = sum(expected * 0.9 <= g <= expected * 1.1 for g in gaps)
+    assert inside >= 0.9 * len(gaps), diag
 
 
 def test_tc_com_002_alive_counter_increments(net):

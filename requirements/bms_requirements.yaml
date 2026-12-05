@@ -145,3 +145,17 @@ FI:
 
 SEC:
   - {id: REQ-SEC-001, status: planned, text: "The SecurityAccess delay after 3 invalid keys shall also be active after an ECU reset or power cycle.", safety: true}
+
+# Test-tool requirements. The analyzer and replayer decide verdicts, so a tool defect could hide an
+# ECU defect. Verifying them is the idea behind tool confidence / qualification (ISO 26262-8 clause 11),
+# applied conceptually: no tool classification (TI/TD/TCL) has been done.
+TOOL:
+  - {id: REQ-TOOL-001, text: "The bus recorder shall store every frame (ID, DLC, data, timestamp) loss-free in ASC, BLF and CSV format."}
+  - {id: REQ-TOOL-002, text: "The trace analyzer shall report per-message cycle statistics, flag every period outside the tolerance and report messages that never appear as MISSING."}
+  - {id: REQ-TOOL-003, text: "The trace analyzer shall detect alive-counter errors (repeated or skipped values), including the 15 -> 0 wrap as valid."}
+  - {id: REQ-TOOL-004, text: "The trace analyzer shall extract state transitions and timelines of enum signals with timestamps."}
+  - {id: REQ-TOOL-005, text: "The trace analyzer shall not abort on frames that are not in the DBC; they shall be counted (diagnostic IDs classified separately)."}
+  - {id: REQ-TOOL-006, text: "The replayer shall reproduce the relative timing of a trace within 5 ms and support ID include / exclude filters."}
+  - {id: REQ-TOOL-007, text: "Replaying recorded VCU traffic into the BMS shall reproduce the BMS reaction to bus-visible stimuli."}
+  - {id: REQ-TOOL-008, text: "The dashboard shall be a single self-contained HTML file (no external resources) containing all charts, checks and a table view."}
+  - {id: REQ-TOOL-009, text: "The command-line analyzer shall exit with code 1 when a cycle-time or alive-counter check fails (CI gate)."}

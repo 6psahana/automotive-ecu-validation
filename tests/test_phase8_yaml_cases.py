@@ -7,7 +7,7 @@ and rendered by the framework in reports/test_case_report.html.
 """
 import pytest
 
-from bms_sim.framework import Bench, KeywordRunner, load_cases
+from bms_sim.framework import KeywordRunner, load_cases
 
 CASES = load_cases()
 
@@ -15,12 +15,6 @@ CASES = load_cases()
 def _param(case):
     return pytest.param(case, id=case["id"],
                         marks=[pytest.mark.test_id(case["id"]), pytest.mark.requirement(*case["requirements"])])
-
-
-@pytest.fixture
-def bench(profile):
-    with Bench(profile) as b:
-        yield b
 
 
 @pytest.mark.parametrize("case", [_param(c) for c in CASES])
