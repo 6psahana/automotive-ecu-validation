@@ -1,0 +1,32 @@
+# BMS parameter table (simulated ECU memory).
+# Data-driven on purpose: adding a parameter = adding an entry here, no code change.
+#
+# did      : Data Identifier used by UDS 0x22/0x2E in Phase 6
+# access   : RO = read-only from outside, RW = writable from outside
+# storage  : RAM = lost on reset (live values), NVM = persisted (calibration, identification)
+# F1xx DIDs are the ISO 14229-1 standardized identification range.
+
+identification:
+  - {name: VIN,              did: 0xF190, type: str,   access: RW, storage: NVM, default: "WBMSSIM0000000001",
+     pattern: "^[A-HJ-NPR-Z0-9]{17}$", description: "Vehicle Identification Number (17 chars, no I/O/Q)"}
+  - {name: EcuSerialNumber,  did: 0xF18C, type: str,   access: RO, storage: NVM, default: "BMS-SIM-000123"}
+  - {name: SwVersion,        did: 0xF195, type: str,   access: RO, storage: NVM, default: "01.00.00"}
+
+live_data:
+  - {name: PackVoltage,      did: 0x0101, type: float, unit: V,    access: RO, storage: RAM, default: 0.0}
+  - {name: PackCurrent,      did: 0x0102, type: float, unit: A,    access: RO, storage: RAM, default: 0.0}
+  - {name: SOC,              did: 0x0103, type: float, unit: "%",  access: RO, storage: RAM, default: 0.0}
+  - {name: MaxCellTemp,      did: 0x0104, type: float, unit: degC, access: RO, storage: RAM, default: 0.0}
+  - {name: MaxCellVoltage,   did: 0x0105, type: float, unit: V,    access: RO, storage: RAM, default: 0.0}
+  - {name: MinCellVoltage,   did: 0x0106, type: float, unit: V,    access: RO, storage: RAM, default: 0.0}
+  - {name: BmsState,         did: 0x0107, type: int,               access: RO, storage: RAM, default: 0}
+  - {name: ContactorState,   did: 0x0108, type: int,               access: RO, storage: RAM, default: 0}
+
+calibration:
+  - {name: OverVoltageThreshold,  did: 0x0201, type: float, unit: V,    access: RW, storage: NVM, default: 4.25, min: 4.00, max: 4.35}
+  - {name: UnderVoltageThreshold, did: 0x0202, type: float, unit: V,    access: RW, storage: NVM, default: 2.80, min: 2.50, max: 3.20}
+  - {name: OverTempThreshold,     did: 0x0203, type: float, unit: degC, access: RW, storage: NVM, default: 60.0, min: 40.0, max: 70.0}
+  - {name: MaxDischargeCurrent,   did: 0x0204, type: float, unit: A,    access: RW, storage: NVM, default: 300.0, min: 0.0, max: 500.0}
+  - {name: MaxChargeCurrent,      did: 0x0205, type: float, unit: A,    access: RW, storage: NVM, default: 150.0, min: 0.0, max: 250.0}
+  - {name: BalancingEnable,       did: 0x0206, type: bool,              access: RW, storage: NVM, default: true}
+  - {name: BalancingThresholdMv,  did: 0x0207, type: int,   unit: mV,   access: RW, storage: NVM, default: 20, min: 5, max: 100}
