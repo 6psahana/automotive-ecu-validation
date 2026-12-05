@@ -10,3 +10,7 @@ logs/
 .coverage
 htmlcov/
 *.egg-info/
+
+# Personal working notes for the AI assistant (kept local)
+CLAUDE.md
+.claude/
