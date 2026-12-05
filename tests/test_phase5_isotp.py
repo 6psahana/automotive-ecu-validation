@@ -12,6 +12,7 @@ import pytest
 
 from bms_sim.can_layer import CanConfig, create_bus
 from bms_sim.ecu import BatteryPack, BmsApplication, BmsNode, ParameterStore
+from bms_sim.ecu.bms_node import service_not_supported
 from bms_sim.testkit import CanObserver
 from bms_sim.transport import IsoTpEndpoint, IsoTpParams, NResult
 from bms_sim.transport.iso_tp import decode_st_min
@@ -220,7 +221,8 @@ def test_tc_tp_030_interop_with_reference_library(diag_net, size):
 def test_tc_tp_031_default_handler_nrc_service_not_supported(tmp_path):
     """REQ-TP-031: Without a UDS server, the ECU answers every physical request with 7F <SID> 11."""
     cfg = CanConfig(channel=f"t_{uuid.uuid4().hex[:8]}")
-    with CanObserver(cfg) as obs, BmsNode(cfg, BmsApplication(ParameterStore(), BatteryPack())):
+    with CanObserver(cfg) as obs, BmsNode(cfg, BmsApplication(ParameterStore(), BatteryPack()),
+                                          diag_handler=service_not_supported):
         bus = create_bus(cfg)
         try:
             import can

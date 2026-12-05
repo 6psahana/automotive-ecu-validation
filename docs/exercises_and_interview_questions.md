@@ -92,3 +92,24 @@ Status: ☐ open · ☑ answered and reviewed
 4. ☐ Name the ISO-TP timeouts (N_Bs, N_Cr). Which side runs each one? What happens when it expires?
 5. ☐ Functional vs physical addressing. Why are functional requests limited to single frames?
 6. ☐ You wrote your own ISO-TP. How did you prove it's correct? (known-answer tests, error injection, interop with an independent implementation)
+
+---
+
+## Phase 6: UDS diagnostic server (ISO 14229)
+
+### Exercises
+- ☐ **6.1 Build the request by hand:** write MaxChargeCurrent = 120.0 A (DID 0x0205, 2 bytes, 0.1 A/bit). Give the full request bytes, the positive response, and the ISO-TP frames. Is it a single frame?
+- ☐ **6.2 NRC order:** in extended session, *locked*, with contactors *closed*, the tester sends `2E 02 03 00 6E` (wrong length). Which NRC comes back, and why? Then check it with a unit test.
+- ☐ **6.3 Response pending (0x78):** NVM writes on real ECUs can take longer than P2 (50 ms). Design the behavior: when does the ECU send `7F 2E 78`, and what timer does the tester switch to? Sketch the change in `UdsServer` and `BmsNode`.
+- ☐ **6.4 Missing requirement:** after 3 wrong keys the 10 s delay starts. What happens if the tester then resets the ECU? Should the delay survive a reset? Write the requirement and the test. (Hint: think like an attacker.)
+- ☐ **6.5 Investigate:** `test_tc_udsi_006` failed once under heavy load (1 in about 20 runs, not reproduced). The assertion now prints stats and overruns. If it happens again, explain the root cause and decide whether it's an ECU bug or a test-environment issue.
+
+### Interview questions
+1. ☐ Explain the UDS positive and negative response format. What does `7F 2E 33` mean?
+2. ☐ Why do diagnostic sessions exist? What happens to session and security on S3 timeout and on ECU reset?
+3. ☐ Walk me through SecurityAccess seed/key. How do real OEMs protect the algorithm? What is 0x29?
+4. ☐ What are P2 and P2*? How did you test response timing, and what are the limits of measuring it on a PC?
+5. ☐ Why must a functionally addressed request not trigger NRC 0x11 or 0x31 from every ECU?
+6. ☐ Give an example of a diagnostic write that changed ECU behavior in your project, and how you tested it end to end.
+7. ☐ Which conditions should block a calibration write or an ECU reset in a BMS, and why? (NRC 0x22)
+8. ☐ What's an ODX/CDD file? How did your project avoid having ECU and tester disagree on DID encoding?

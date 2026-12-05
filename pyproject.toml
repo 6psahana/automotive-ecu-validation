@@ -13,3 +13,6 @@ pythonpath = ["src"]
 testpaths = ["tests"]
 log_cli = true
 log_cli_level = "INFO"
+markers = [
+    "slow: real-time tests longer than ~5 s (deselect with -m 'not slow')",
+]

@@ -59,6 +59,11 @@ class ParamDef:
     max: float | None = None
     pattern: str | None = None
     description: str = ""
+    # diagnostic (UDS) encoding: physical = raw * resolution + offset, big-endian
+    length: int = 1
+    resolution: float = 1.0
+    offset: float = 0.0
+    signed: bool = False
 
 
 def load_param_defs(path: Path | str = DEFAULT_PARAM_FILE) -> list[ParamDef]:

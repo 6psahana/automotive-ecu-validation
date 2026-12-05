@@ -5,7 +5,7 @@ Every 10 ms task cycle:
   2. Monitor : VCU_Command timeout (500 ms) -> substitute safe values + VCU_COMM_LOSS fault
   3. App     : BmsApplication.step(10 ms)
   4. TX      : BMS_Status / BMS_CellStats when their DBC cycle time is due, alive counter ++
-  5. Diag    : ISO-TP on 0x7E0/0x7DF -> diag_handler(request) -> response on 0x7E8 (Phase 5/6)
+  5. Diag    : ISO-TP on 0x7E0/0x7DF -> UDS server -> response on 0x7E8; S3 timer; ECU reset
 
 Real-ECU counterpart: AUTOSAR COM + PduR + CanIf, with reception deadline monitoring and
 substitute values. Here it is one small class.
@@ -25,7 +25,7 @@ from bms_sim.dbc import DbcCodec, InvalidFrameError
 from bms_sim.runtime import CyclicTask
 from bms_sim.transport import IsoTpEndpoint, IsoTpParams
 
-from .bms_logic import BmsApplication, ModeRequest
+from .bms_logic import BmsApplication, ContactorState, ModeRequest
 from .parameters import ParameterStore
 from .plant import BatteryPack
 
@@ -38,6 +38,7 @@ TX_MESSAGES = ("BMS_Status", "BMS_CellStats")
 DIAG_REQ_PHYS_ID = 0x7E0       # tester -> this BMS (physical addressing)
 DIAG_REQ_FUNC_ID = 0x7DF       # tester -> all ECUs (functional addressing, single frame only)
 DIAG_RESP_ID = 0x7E8           # this BMS -> tester
+ECU_BOOT_TIME_S = 0.200        # after 0x11 ECUReset the node is silent this long ("rebooting")
 
 DiagHandler = Callable[[bytes, bool], "bytes | None"]   # (request, functional) -> response or None
 
@@ -58,7 +59,7 @@ class RxStats:
 
 class BmsNode:
     def __init__(self, can_config: CanConfig | None = None, app: BmsApplication | None = None,
-                 codec: DbcCodec | None = None, diag_handler: DiagHandler = service_not_supported,
+                 codec: DbcCodec | None = None, diag_handler: DiagHandler | None = None,
                  isotp_params: IsoTpParams | None = None):
         self.codec = codec or DbcCodec()
         self.app = app or BmsApplication(ParameterStore(), BatteryPack())
@@ -71,7 +72,11 @@ class BmsNode:
         self._alive = {n: 0 for n in TX_MESSAGES}
         self._last_vcu_rx: float | None = None
         self._last_vcu_counter: int | None = None
-        self.diag_handler = diag_handler
+        from bms_sim.uds import UdsServer          # local import avoids an import cycle uds <-> ecu
+        self.diag_handler = diag_handler           # test double; None = real UDS server
+        self.uds = UdsServer(self.app.params, conditions_ok=lambda: self.app.contactor == ContactorState.OPEN)
+        self._offline_until = 0.0
+        self.resets = 0
         self.isotp = IsoTpEndpoint(isotp_params)          # physical channel 0x7E0 / 0x7E8
         self._func_rx = IsoTpEndpoint(isotp_params)       # functional 0x7DF: receive-only, SF only
         self._pending_responses: deque[bytes] = deque()
@@ -101,6 +106,10 @@ class BmsNode:
     # ---------------- task body ----------------
     def _cycle(self, now: float) -> None:
         with self.lock:
+            if now < self._offline_until:           # rebooting: no RX processing, no TX
+                while self.bus.recv(timeout=0) is not None:
+                    pass
+                return
             self._receive(now)
             self._monitor_vcu_timeout(now)
             self.app.step(TASK_PERIOD_S)
@@ -187,7 +196,10 @@ class BmsNode:
             while endpoint.received:
                 request = endpoint.received.popleft()
                 log.info("DIAG RX %s %s", "func" if functional else "phys", request.hex(" ").upper())
-                response = self.diag_handler(request, functional)
+                if self.diag_handler:
+                    response = self.diag_handler(request, functional)
+                else:
+                    response = self.uds.handle(request, functional, now)
                 if response:
                     self._pending_responses.append(response)
             for err in endpoint.errors:
@@ -199,3 +211,24 @@ class BmsNode:
             self.isotp.send(response, now)
         for data in self.isotp.poll(now):
             self.bus.send(can.Message(arbitration_id=DIAG_RESP_ID, is_extended_id=False, data=data))
+        self.uds.tick(now)
+        if self.uds.reset_requested and not self.isotp.tx_busy and not self._pending_responses:
+            self._perform_reset(now)
+
+    def _perform_reset(self, now: float) -> None:
+        """ECU reset: RAM lost, NVM kept, software restarts. The battery (plant) is not reset."""
+        kind = {1: "hard", 3: "soft"}.get(self.uds.reset_requested, "?")
+        log.warning("ECU %s reset: offline for %.0f ms", kind, ECU_BOOT_TIME_S * 1000)
+        params, pack = self.app.params, self.app.pack
+        params.reset_ram()
+        self.app = BmsApplication(params, pack)
+        self.uds.reset_requested = None
+        self.uds.power_on(now)
+        self.isotp = IsoTpEndpoint(self.isotp.p)
+        self._func_rx = IsoTpEndpoint(self._func_rx.p)
+        self._pending_responses.clear()
+        self._alive = {n: 0 for n in TX_MESSAGES}
+        self._next_tx = {}
+        self._last_vcu_rx = self._last_vcu_counter = None
+        self._offline_until = now + ECU_BOOT_TIME_S
+        self.resets += 1
