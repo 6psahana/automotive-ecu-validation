@@ -1,0 +1,57 @@
+VERSION "BMS_SIM_1.0"
+
+
+NS_ :
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	BA_DEF_DEF_
+
+BS_:
+
+BU_: BMS VCU TESTER
+
+
+BO_ 256 VCU_Command: 8 VCU
+ SG_ VCU_ModeRequest : 0|2@1+ (1,0) [0|2] "" BMS
+ SG_ VCU_ContactorCloseReq : 2|1@1+ (1,0) [0|1] "" BMS
+ SG_ VCU_AliveCounter : 60|4@1+ (1,0) [0|15] "" BMS
+
+BO_ 960 BMS_Status: 8 BMS
+ SG_ BMS_SOC : 0|8@1+ (0.5,0) [0|100] "%" VCU,TESTER
+ SG_ BMS_PackVoltage : 8|16@1+ (0.1,0) [0|1000] "V" VCU,TESTER
+ SG_ BMS_PackCurrent : 24|16@1- (0.1,0) [-500|500] "A" VCU,TESTER
+ SG_ BMS_MaxCellTemp : 40|8@1+ (1,-40) [-40|125] "degC" VCU,TESTER
+ SG_ BMS_State : 48|4@1+ (1,0) [0|4] "" VCU,TESTER
+ SG_ BMS_ContactorState : 52|2@1+ (1,0) [0|2] "" VCU,TESTER
+ SG_ BMS_AliveCounter : 60|4@1+ (1,0) [0|15] "" VCU,TESTER
+
+BO_ 961 BMS_CellStats: 8 BMS
+ SG_ BMS_MaxCellVoltage : 7|16@0+ (0.001,0) [0|5] "V" VCU,TESTER
+ SG_ BMS_MinCellVoltage : 23|16@0+ (0.001,0) [0|5] "V" VCU,TESTER
+ SG_ BMS_MaxCellVoltageId : 39|8@0+ (1,0) [1|96] "" VCU,TESTER
+ SG_ BMS_MinCellVoltageId : 47|8@0+ (1,0) [1|96] "" VCU,TESTER
+ SG_ BMS_BalancingActive : 48|1@1+ (1,0) [0|1] "" VCU,TESTER
+
+
+CM_ BU_ BMS "Battery Management System - device under test (simulated)";
+CM_ BU_ VCU "Vehicle Control Unit - rest-bus simulation";
+CM_ BU_ TESTER "Test framework / diagnostic tester";
+CM_ BO_ 256 "Operating mode and contactor request from VCU to BMS";
+CM_ BO_ 960 "Pack-level status broadcast by BMS";
+CM_ BO_ 961 "Cell voltage statistics; Motorola (big-endian) byte order on purpose";
+CM_ SG_ 960 BMS_PackCurrent "Positive = discharge, negative = charge";
+CM_ SG_ 960 BMS_AliveCounter "Increments 0..15 every transmission; receivers detect frozen sender";
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 10000;
+BA_DEF_ BO_ "GenMsgSendType" ENUM "Cyclic","OnEvent";
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_DEF_DEF_ "GenMsgSendType" "Cyclic";
+BA_ "GenMsgCycleTime" BO_ 256 50;
+BA_ "GenMsgCycleTime" BO_ 960 100;
+BA_ "GenMsgCycleTime" BO_ 961 100;
+
+VAL_ 256 VCU_ModeRequest 0 "Off" 1 "Drive" 2 "Charge" ;
+VAL_ 960 BMS_State 0 "Standby" 1 "Precharge" 2 "Drive" 3 "Charge" 4 "Fault" ;
+VAL_ 960 BMS_ContactorState 0 "Open" 1 "Precharge" 2 "Closed" ;
