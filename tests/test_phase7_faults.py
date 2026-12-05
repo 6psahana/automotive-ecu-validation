@@ -84,6 +84,7 @@ class TestFaultManager:
         assert status(fm, OV) == 0x68                    # pending gone, confirmed kept (no aging modelled)
 
     def test_tc_dtc_005_not_tested_leaves_status_unchanged(self):
+        """REQ-DTC-005: 'Not tested' results do not change the status."""
         fm = FaultManager()
         fm.report(OV, None, 5.0)
         assert status(fm, OV) == 0x50
@@ -193,6 +194,7 @@ class TestFaultInjection:
         app.step(0.01)                   # 340 ms
         assert app.pre_close_checks_passed() and app.state == BmsState.PRECHARGE
 
+    @pytest.mark.no_requirement("fault-injection tool verification (test environment)")
     def test_tc_fi_008_stuck_sensor_freezes_value(self, app):
         """Fault model check: STUCK keeps reporting the value at injection time while the plant changes."""
         app.sensors.inject("cell:1", Injection.STUCK)
@@ -246,6 +248,7 @@ class TestReadClearDtc:
         assert "01 07 00" in resp                                  # BmsState = Standby at capture time
 
     def test_tc_uds_083_snapshot_without_failure_has_no_record(self, diag):
+        """REQ-UDS-083: Snapshot request for a never-failed DTC has no record."""
         assert diag.rq("19 04 1A 00 17 01") == "59 04 1A 00 17 50"
 
     @pytest.mark.parametrize("req, nrc", [
@@ -258,6 +261,7 @@ class TestReadClearDtc:
         pytest.param("19 03", "12", id="unsupported_subfunction"),
     ])
     def test_tc_uds_084_read_dtc_negative(self, diag, req, nrc):
+        """REQ-UDS-084: Malformed / unsupported 0x19 requests."""
         assert diag.rq(req) == f"7F 19 {nrc}"
 
     def test_tc_uds_085_clear_and_redetect(self, diag, app):
@@ -272,6 +276,7 @@ class TestReadClearDtc:
     @pytest.mark.parametrize("req, resp", [("14 1A 00 17", "54"), ("14 12 34 56", "7F 14 31"),
                                            ("14 FF FF", "7F 14 13")])
     def test_tc_uds_086_clear_single_and_negative(self, diag, req, resp):
+        """REQ-UDS-086: Clear one DTC; unknown group 0x31; wrong length 0x13."""
         assert diag.rq(req) == resp
 
     def test_tc_uds_087_dtc_services_in_default_session_and_functional(self, diag):

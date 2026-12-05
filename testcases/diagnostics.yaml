@@ -1,0 +1,44 @@
+# Data-driven diagnostic test cases. Executed by tests/test_phase8_yaml_cases.py via the KeywordRunner.
+# Hex is written exactly as it appears on the bus (UDS payload, without ISO-TP PCI).
+- id: TC-YAML-001
+  title: Read VIN in the default session
+  requirements: [REQ-UDS-010]
+  objective: The VIN DID 0xF190 is readable without session change or security access.
+  steps:
+    - {uds: "22 F1 90", expect_prefix: "62 F1 90", description: "ReadDataByIdentifier VIN"}
+
+- id: TC-YAML-002
+  title: Write a calibration value with security access and read it back
+  requirements: [REQ-UDS-030, REQ-UDS-020]
+  objective: An unlocked tester in the extended session can change the OV threshold (4.200 V = 0x1068).
+  preconditions:
+    - {unlock: 1, description: "Extended session + SecurityAccess level 1"}
+  steps:
+    - {uds: "2E 02 01 10 68", expect: "6E 02 01", description: "Write CellOverVoltageThreshold = 4.200 V"}
+    - {uds: "22 02 01", expect: "62 02 01 10 68", description: "Read back the threshold"}
+
+- id: TC-YAML-003
+  title: Calibration write is refused without security access
+  requirements: [REQ-UDS-034, REQ-UDS-031]
+  objective: Session alone is not enough to write; the value stays unchanged.
+  preconditions:
+    - {uds: "10 03", expect_prefix: "50 03", description: "Extended session, no unlock"}
+  steps:
+    - {uds: "2E 02 01 10 68", expect_nrc: 0x33, description: "Write without SecurityAccess"}
+    - {uds: "22 02 01", expect: "62 02 01 10 9A", description: "Value unchanged (4.250 V)"}
+
+- id: TC-YAML-004
+  title: Live data over UDS matches the CAN broadcast
+  requirements: [REQ-UDS-011]
+  objective: SOC DID 0x0103 and BMS_Status.BMS_SOC describe the same plant (initial SOC 80 %).
+  steps:
+    - {uds: "22 01 03 01 07", expect_prefix: "62 01 03", description: "Read SOC + BmsState in one request"}
+    - {expect_can: {message: BMS_Status, signal: BMS_SOC, min: 79.0, max: 81.0, within: 0.2}}
+
+- id: TC-YAML-005
+  title: Functional addressing - DTC report answered, unsupported service suppressed
+  requirements: [REQ-UDS-087, REQ-UDS-062]
+  objective: 0x7DF requests reach the BMS; NRC 0x11 is not sent for functional requests.
+  steps:
+    - {functional: "19 0A", expect_prefix: "59 0A 7F", description: "reportSupportedDTC via 0x7DF"}
+    - {functional: "85 02", expect_no_response: true, description: "ControlDTCSetting (not supported) via 0x7DF"}

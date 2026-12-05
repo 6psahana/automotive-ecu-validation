@@ -1,0 +1,56 @@
+# Data-driven fault injection cases: stimulus -> CAN reaction -> DTC memory.
+# DTC status 0x2F = testFailed | TFThisOpCycle | pending | confirmed | TFSinceLastClear
+- id: TC-YAML-010
+  title: Cell over-voltage in DRIVE - end-to-end reaction and DTC
+  requirements: [REQ-FI-001, REQ-PROT-001]
+  objective: A +0.5 V sensor offset on cell 5 trips the BMS to FAULT and stores P1A00-17.
+  preconditions:
+    - {vcu: {mode: drive, close: true}}
+    - {expect_can: {message: BMS_Status, signal: BMS_State, equals: Drive, within: 1.0}}
+  steps:
+    - {inject: {channel: "cell:5", kind: offset, value: 0.5}, description: "Sensor offset +0.5 V on cell 5"}
+    - {expect_can: {message: BMS_Status, signal: BMS_State, equals: Fault, within: 0.3}}
+    - {expect_can: {message: BMS_Status, signal: BMS_ContactorState, equals: Open, within: 0.1}}
+    - {expect_dtc: {code: "1A0017", status: 0x2F}}
+
+- id: TC-YAML-011
+  title: Clear DTC after the fault is removed
+  requirements: [REQ-UDS-085, REQ-DTC-007, REQ-PROT-005]
+  objective: After repair + OFF + 14 FFFFFF the BMS returns to STANDBY and the DTC passes its test again.
+  preconditions:
+    - {vcu: {mode: drive, close: true}}
+    - {expect_can: {message: BMS_Status, signal: BMS_State, equals: Drive, within: 1.0}}
+    - {inject: {channel: "cell:5", kind: offset, value: 0.5}}
+    - {expect_can: {message: BMS_Status, signal: BMS_State, equals: Fault, within: 0.3}}
+  steps:
+    - {clear_injections: true, description: "Repair: remove the sensor fault"}
+    - {vcu: {mode: "off", close: false}, description: "VCU requests OFF"}
+    - {expect_can: {message: BMS_Status, signal: BMS_State, equals: Standby, within: 0.5}}
+    - {uds: "14 FF FF FF", expect: "54", description: "ClearDiagnosticInformation all groups"}
+    - {wait: 0.3, description: "Monitor runs and passes (pass debounce 100 ms)"}
+    - {expect_dtc: {code: "1A0017", status: 0x00}}
+
+- id: TC-YAML-012
+  title: VCU communication loss
+  requirements: [REQ-COM-006]
+  objective: VCU_Command stops; after 500 ms the BMS goes to FAULT and stores U1100-87.
+  preconditions:
+    - {expect_can: {message: BMS_Status, signal: BMS_State, equals: Standby, within: 0.2}}
+  steps:
+    - {vcu_transmitting: false, description: "Stop the VCU rest-bus"}
+    - {expect_can: {message: BMS_Status, signal: BMS_State, equals: Fault, within: 0.7}}
+    - {expect_dtc: {code: "D10087", status: 0x2F}}
+
+- id: TC-YAML-013
+  title: Temperature sensor out of range - limp home, no over-temperature DTC
+  requirements: [REQ-FI-003, REQ-FI-004]
+  objective: A 150 degC reading sets P1A03-1C, the BMS keeps driving (derated) and P1A02-4B is not set.
+  preconditions:
+    - {vcu: {mode: drive, close: true}}
+    - {expect_can: {message: BMS_Status, signal: BMS_State, equals: Drive, within: 1.0}}
+  steps:
+    - {inject: {channel: temperature, kind: value, value: 150}, description: "Temperature sensor reads 150 degC"}
+    - {wait: 0.4, description: "Fail debounce 200 ms + margin"}
+    - {expect_dtc: {code: "1A031C", status: 0x2F}}
+    - {expect_can: {message: BMS_Status, signal: BMS_State, equals: Drive, within: 0.2}}
+    - {expect_dtc: {code: "1A024B", status: 0x00}}

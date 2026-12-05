@@ -1,0 +1,12 @@
+# HIL profile TEMPLATE: not runnable in this project (no hardware). Shows what changes on a bench.
+name: hil_vector
+description: "Hardware-in-the-loop: real BMS ECU, Vector interface, HIL rest-bus + fault insertion unit"
+can:
+  interface: vector          # python-can Vector backend (needs Vector driver + license)
+  channel: 0
+  bitrate: 500000
+  app_name: CANPython
+dut: hardware                # tests needing inject()/set_load() require the FIU / e-load adapter
+timing_tolerance_s: 0.005    # hardware timestamps -> tighter tolerance
+power_supply: {type: "lab PSU via SCPI", port: "TCPIP::192.168.0.10::INSTR"}   # example only
+fault_insertion_unit: {type: "FIU vendor API", channels: {temperature: 12, "cell:17": 3}}   # example only

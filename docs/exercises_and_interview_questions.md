@@ -139,6 +139,27 @@ Status: ☐ open · ☑ answered and reviewed
 
 ---
 
+## Phase 8: Test automation framework, traceability and data-driven cases
+
+**Exercises**
+- ☐ **8.1** Add a YAML case `TC-YAML-014` for REQ-UDS-035: unlock, go to DRIVE, then write a calibration and expect NRC 0x22. Run it with `pytest -k TC-YAML-014` and open `reports/test_case_report.html`.
+- ☐ **8.2** Add a requirement to the YAML without a test, then reference `REQ-XYZ-999` from a test. Observe both review findings: NOT COVERED, and the run failing on a broken link.
+- ☐ **8.3** Remove the `no_requirement` marker from TC-PLANT-001 and confirm it appears as an orphan. Discuss whether a plant-model test should trace to a requirement.
+- ☐ **8.4** Create a `regression_dtc` suite in `config/test_suites.yaml` using a glob pattern, and run it with `--suite`.
+- ☐ **8.5** Write a test for REQ-SEC-001. It will pass in the simulator. Explain why that pass is worthless (see test_strategy.md section 9), and change the simulator so the test becomes meaningful.
+- ☐ **8.6** Add a `expect_param` keyword that reads a DID via 0x22 and compares the decoded physical value with a tolerance (use `decode_did`).
+- ☐ **8.7** Run `pytest --profile hil_vector_template -k TC-YAML-001` and explain the error. List what a real `HardwareDut` would need (power supply, FIU, e-load drivers, interface licence).
+
+**Interview questions**
+- ☐ How do you guarantee bidirectional traceability between requirements and tests? What is an orphan test, and when is a test allowed to have no requirement?
+- ☐ Your traceability report shows 100 % coverage. Does that mean the requirements are verified? (Coverage is not adequacy: one weak test can cover a requirement. You need reviews, boundary/negative cases and pass criteria.)
+- ☐ Keyword-driven vs. code-based tests: when would you give a test designer YAML/Excel test cases, and what do you lose? (Expressiveness and debugging; you gain reviewability and non-programmer authoring.)
+- ☐ How do you make the same test cases run on SIL and HIL? (A bench / DUT abstraction, profiles, and tolerances that come from configuration.)
+- ☐ What belongs in a test strategy document? (Scope, levels, techniques, environment, entry/exit criteria, traceability, risks and limitations.)
+- ☐ Why should the test framework fail the run on a broken requirement link instead of just warning?
+- ☐ Smoke vs. regression vs. safety suite: how do you select them, and when does each run in CI?
+- ☐ How do you map these tests to ASPICE SWE.4, SWE.5 and SWE.6?
+
 ## Cross-cutting lesson: testing timing on a non-real-time OS (Phases 4–7)
 
 Three different timing tests each failed once in about 25 full-suite runs. The analysis showed one systemic cause and two test-design errors:

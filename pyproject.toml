@@ -11,8 +11,13 @@ requires-python = ">=3.11"
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-log_cli = true
-log_cli_level = "INFO"
+addopts = "--strict-markers"
+# console stays quiet; the full DEBUG log of every run goes to a file (attach it to CI artefacts)
+log_cli = false
+log_file = "logs/pytest.log"
+log_file_level = "DEBUG"
+log_file_format = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
+log_file_date_format = "%H:%M:%S"
 markers = [
     "slow: real-time tests longer than ~5 s (deselect with -m 'not slow')",
 ]

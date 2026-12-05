@@ -1,0 +1,147 @@
+# BMS ECU simulator: software/system requirements (project-defined, SIL scope).
+#
+# Single source of truth for traceability: tests reference these IDs in their docstrings, and
+# the pytest plugin generates the requirements -> tests -> results matrix from them.
+#
+# safety  : true = safety-relevant behaviour (conceptual tag only; no ISO 26262 ASIL analysis done)
+# status  : implemented | planned (planned = known gap; it MUST show up as "not covered")
+#
+# Wording follows the usual "The BMS shall ..." style so each line is verifiable on its own.
+
+CAN:
+  - {id: REQ-CAN-001, text: "A standard 11-bit CAN frame shall be received unchanged (ID, DLC, data) by every other node."}
+  - {id: REQ-CAN-002, text: "A node with an acceptance filter for an ID shall not receive frames with other IDs."}
+  - {id: REQ-CAN-003, text: "A periodic message shall be sent with its cycle time +/-10 % (mean)."}
+  - {id: REQ-CAN-004, text: "The absence of a periodic message shall be detectable by a receive timeout."}
+  - {id: REQ-CAN-005, text: "Frames violating classical CAN limits (ID > 11 bit, DLC > 8) shall be rejected before transmission."}
+
+DBC:
+  - {id: REQ-DBC-001, text: "The DBC shall define VCU_Command 0x100/8/50 ms, BMS_Status 0x3C0/8/100 ms, BMS_CellStats 0x3C1/8/100 ms."}
+  - {id: REQ-DBC-002, text: "BMS_Status shall encode to the reference byte pattern for the reference values (Intel byte order)."}
+  - {id: REQ-DBC-003, text: "BMS_CellStats cell voltages shall use Motorola byte order, 1 mV resolution."}
+  - {id: REQ-DBC-004, text: "BMS_PackCurrent shall be signed 16 bit, 0.1 A/bit, positive = discharge, range -500..500 A."}
+  - {id: REQ-DBC-005, text: "Values outside the DBC [min|max] range shall not be transmitted."}
+  - {id: REQ-DBC-006, text: "BMS_MaxCellTemp shall use offset -40 degC, 1 degC/bit, range -40..125 degC."}
+  - {id: REQ-DBC-007, text: "Enumerated signals (BMS_State, BMS_ContactorState, VCU_ModeRequest) shall use the DBC value tables."}
+  - {id: REQ-DBC-008, text: "A receiver shall detect decoded values outside the DBC range (plausibility)."}
+  - {id: REQ-DBC-009, text: "Frames with unknown ID or wrong DLC shall be rejected as invalid."}
+
+MEM:
+  - {id: REQ-MEM-001, text: "Identification and calibration parameters shall have their specified default values."}
+  - {id: REQ-MEM-002, text: "Calibration writes within [min, max] (inclusive) shall be accepted."}
+  - {id: REQ-MEM-003, text: "Invalid writes (out of range, read-only, wrong type, invalid VIN, unknown) shall be rejected and leave memory unchanged."}
+  - {id: REQ-MEM-004, text: "NVM parameters shall be retained across power cycles; RAM parameters shall not."}
+  - {id: REQ-MEM-005, text: "An ECU reset shall restore RAM defaults and keep NVM values."}
+
+SM:
+  - {id: REQ-SM-001, text: "After power-up the BMS shall be in STANDBY with contactors open.", safety: true}
+  - {id: REQ-SM-002, text: "The main contactor shall close 300 ms after precharge starts, not earlier.", safety: true}
+  - {id: REQ-SM-003, text: "Without a contactor close request the contactors shall stay open.", safety: true}
+  - {id: REQ-SM-004, text: "VCU mode OFF shall open the contactors within one task cycle.", safety: true}
+  - {id: REQ-SM-005, text: "A DRIVE <-> CHARGE mode change shall pass through STANDBY and a new precharge.", safety: true}
+  - {id: REQ-SM-006, text: "Precharge shall start only after the current sensor plausibility test has passed in the current operation cycle.", safety: true}
+
+LIM:
+  - {id: REQ-LIM-001, text: "Discharge current shall not exceed the calibrated MaxDischargeCurrent.", safety: true}
+  - {id: REQ-LIM-002, text: "Charge current shall be negative and not exceed the calibrated MaxChargeCurrent.", safety: true}
+
+PROT:
+  - {id: REQ-PROT-001, text: "A cell over-voltage shall lead to FAULT with contactors open and zero current.", safety: true}
+  - {id: REQ-PROT-002, text: "A cell under-voltage under load shall lead to FAULT.", safety: true}
+  - {id: REQ-PROT-003, text: "The over-temperature limit shall be taken from calibration (OverTempThreshold).", safety: true}
+  - {id: REQ-PROT-004, text: "FAULT shall stay latched after the condition clears while an active mode is requested.", safety: true}
+  - {id: REQ-PROT-005, text: "FAULT shall be left to STANDBY only when the fault is gone AND the VCU requests OFF.", safety: true}
+
+BAL:
+  - {id: REQ-BAL-001, text: "Cells more than BalancingThresholdMv above the lowest cell shall be balanced when enabled."}
+  - {id: REQ-BAL-002, text: "BalancingEnable = false shall disable balancing."}
+  - {id: REQ-BAL-003, text: "No balancing shall take place in DRIVE."}
+  - {id: REQ-BAL-004, text: "Balancing shall reduce the cell SOC spread over time."}
+
+COM:
+  - {id: REQ-COM-001, text: "BMS_Status shall be transmitted with its DBC cycle time +/-10 % without skipped frames."}
+  - {id: REQ-COM-002, text: "BMS_AliveCounter shall increment by 1 per frame and wrap 15 -> 0."}
+  - {id: REQ-COM-003, text: "BMS_CellStats shall report the IDs of the highest and lowest cell and the balancing state."}
+  - {id: REQ-COM-004, text: "Before the first VCU_Command is received, no communication-loss fault shall be raised."}
+  - {id: REQ-COM-005, text: "A VCU DRIVE + close request received over CAN shall bring the BMS to DRIVE with contactors closed."}
+  - {id: REQ-COM-006, text: "Loss of VCU_Command for 500 ms after the last valid frame shall lead to FAULT with contactors open.", safety: true}
+  - {id: REQ-COM-007, text: "A VCU_Command dropout shorter than the timeout shall not cause a fault."}
+  - {id: REQ-COM-008, text: "After VCU communication returns, FAULT shall stay latched until the VCU requests OFF.", safety: true}
+  - {id: REQ-COM-009, text: "Invalid VCU frames (wrong DLC, out-of-range value, frozen alive counter) shall be discarded and not refresh the timeout.", safety: true}
+
+TP:
+  - {id: REQ-TP-001, text: "Payloads up to 7 bytes shall be sent as one Single Frame, padded to 8 bytes with 0xCC."}
+  - {id: REQ-TP-002, text: "Longer payloads shall be segmented into First Frame, Flow Control and Consecutive Frames."}
+  - {id: REQ-TP-003, text: "STmin shall be interpreted as 0x00-0x7F ms, 0xF1-0xF9 100-900 us, reserved values as 127 ms."}
+  - {id: REQ-TP-010, text: "Any payload of 1..4095 bytes shall arrive intact for any block size, including sequence number wrap-around."}
+  - {id: REQ-TP-011, text: "The receiver shall send one Flow Control after the First Frame and one after every BS consecutive frames."}
+  - {id: REQ-TP-012, text: "The sender shall respect the receiver's STmin between consecutive frames."}
+  - {id: REQ-TP-020, text: "The sender shall abort with N_TIMEOUT_BS when no Flow Control arrives within N_Bs (1 s)."}
+  - {id: REQ-TP-021, text: "The receiver shall abort with N_TIMEOUT_CR when the next Consecutive Frame does not arrive within N_Cr (1 s)."}
+  - {id: REQ-TP-022, text: "A Consecutive Frame with unexpected sequence number shall abort reception (N_WRONG_SN)."}
+  - {id: REQ-TP-023, text: "A First Frame longer than the receive buffer shall be answered with FC Overflow; the sender shall abort."}
+  - {id: REQ-TP-024, text: "A Flow Control with reserved flow status shall abort transmission (N_INVALID_FS)."}
+  - {id: REQ-TP-025, text: "FC.WAIT shall restart N_Bs; more than max_wft WAITs shall abort (N_WFT_OVRN)."}
+  - {id: REQ-TP-026, text: "A new SF/FF during multi-frame reception shall abort the old reception (N_UNEXP_PDU) and accept the new message."}
+  - {id: REQ-TP-027, text: "Malformed or unexpected ISO-TP frames shall be ignored without response."}
+  - {id: REQ-TP-030, text: "The ISO-TP implementation shall interoperate with an independent implementation in both directions."}
+  - {id: REQ-TP-031, text: "Without a diagnostic service, physical requests shall get NRC 0x11; functional requests no response."}
+
+UDS:
+  - {id: REQ-UDS-001, text: "0x10 shall support default (01) and extended (03) sessions and report P2 = 50 ms, P2* = 5000 ms."}
+  - {id: REQ-UDS-002, text: "The suppressPosRspMsgIndicationBit shall suppress positive responses."}
+  - {id: REQ-UDS-003, text: "Malformed or unsupported session requests shall be rejected (0x13 / 0x12)."}
+  - {id: REQ-UDS-004, text: "A non-default session shall fall back to default 5 s (S3) after the last request; TesterPresent keeps it."}
+  - {id: REQ-UDS-005, text: "Every session transition shall re-lock security access.", safety: true}
+  - {id: REQ-UDS-010, text: "DID 0xF190 shall return the 17-character VIN as ASCII."}
+  - {id: REQ-UDS-011, text: "0x22 shall accept several DIDs per request and skip unsupported ones."}
+  - {id: REQ-UDS-012, text: "0x22 length errors shall give 0x13; requests with no supported DID 0x31."}
+  - {id: REQ-UDS-020, text: "SecurityAccess level 1 shall use a 4-byte non-zero seed; a correct key unlocks; unlocked ECU returns a zero seed.", safety: true}
+  - {id: REQ-UDS-021, text: "The 3rd invalid key shall give 0x36 and block requestSeed (0x37) for 10 s.", safety: true}
+  - {id: REQ-UDS-022, text: "A seed shall be valid for a single sendKey attempt (else 0x24).", safety: true}
+  - {id: REQ-UDS-023, text: "Malformed SecurityAccess requests shall be rejected (0x13 / 0x12 / 0x24)."}
+  - {id: REQ-UDS-024, text: "SecurityAccess shall only be available in the extended session."}
+  - {id: REQ-UDS-030, text: "A valid calibration write shall be acknowledged, readable and persisted in NVM."}
+  - {id: REQ-UDS-031, text: "Invalid writes shall be rejected with the specified NRC and leave memory unchanged."}
+  - {id: REQ-UDS-032, text: "Calibration limits shall be inclusive for writes over UDS."}
+  - {id: REQ-UDS-033, text: "0x2E shall only be available in the extended session (0x7F otherwise)."}
+  - {id: REQ-UDS-034, text: "0x2E shall require security access (0x33 otherwise).", safety: true}
+  - {id: REQ-UDS-035, text: "Calibration writes shall be refused while contactors are closed (0x22).", safety: true}
+  - {id: REQ-UDS-036, text: "With several errors, NRCs shall follow the evaluation order: session, length, DID, security, conditions, value."}
+  - {id: REQ-UDS-040, text: "0x11 hard (01) and soft (03) reset shall be acknowledged before the reset is performed."}
+  - {id: REQ-UDS-041, text: "0x11 shall be refused while contactors are closed (0x22) and for unsupported reset types (0x12).", safety: true}
+  - {id: REQ-UDS-050, text: "0x3E 00 shall be answered with 7E 00; 3E 80 suppressed; other sub-functions 0x12."}
+  - {id: REQ-UDS-060, text: "Unsupported services shall be answered with NRC 0x11."}
+  - {id: REQ-UDS-061, text: "0x7F (service not supported in session) shall be reported before message length errors."}
+  - {id: REQ-UDS-062, text: "For functional requests NRC 0x11/0x12/0x31/0x7E/0x7F shall be suppressed; other responses sent."}
+  - {id: REQ-UDS-070, text: "P2server (last request frame to first response frame on the bus) shall be < 50 ms."}
+  - {id: REQ-UDS-080, text: "0x19 0A shall list all supported DTCs with status; availability mask 0x7F."}
+  - {id: REQ-UDS-081, text: "0x19 01 / 02 shall count / list DTCs matching a status mask."}
+  - {id: REQ-UDS-082, text: "0x19 04 shall return snapshot record 01 with the values at the time of the first failure."}
+  - {id: REQ-UDS-083, text: "0x19 04 for a DTC that never failed shall return DTC and status without a record."}
+  - {id: REQ-UDS-084, text: "Malformed or unsupported 0x19 requests shall be rejected (0x13 / 0x31 / 0x12)."}
+  - {id: REQ-UDS-085, text: "0x14 FFFFFF shall clear all DTCs; a fault still present shall be detected again after debounce."}
+  - {id: REQ-UDS-086, text: "0x14 shall clear a single DTC; unknown groups give 0x31, wrong length 0x13."}
+  - {id: REQ-UDS-087, text: "0x19 and 0x14 shall be available in the default session and via functional addressing."}
+
+DTC:
+  - {id: REQ-DTC-001, text: "All DTCs of the DTC table shall exist, start with status 0x50 and be displayed in SAE J2012 format."}
+  - {id: REQ-DTC-002, text: "A failure shall be qualified after exactly its debounce time (fail_s), not earlier.", safety: true}
+  - {id: REQ-DTC-003, text: "The debounce counter shall jump to zero on a change of direction."}
+  - {id: REQ-DTC-004, text: "Pending shall be cleared after a fully passed operation cycle; confirmed shall be kept (also across ECU reset)."}
+  - {id: REQ-DTC-005, text: "A monitor result 'not tested' shall not change the DTC status."}
+  - {id: REQ-DTC-006, text: "The freeze frame shall be captured at the first failure only; each new failure shall be counted."}
+  - {id: REQ-DTC-007, text: "Clearing shall restore status 0x50 and remove the snapshot; unknown groups shall be refused."}
+  - {id: REQ-DTC-008, status: planned, text: "A confirmed DTC shall be cleared after 40 consecutive passed operation cycles (aging)."}
+
+FI:
+  - {id: REQ-FI-001, text: "A cell voltage sensor reading above the OV limit for 100 ms shall set P1A00-17 and lead to FAULT.", safety: true}
+  - {id: REQ-FI-002, text: "OV conditions shorter than 100 ms shall neither set a DTC nor trip the contactors."}
+  - {id: REQ-FI-003, text: "A temperature sensor out of range shall set P1A03-1C and halve the current limits without stopping (limp home).", safety: true}
+  - {id: REQ-FI-004, text: "A temperature sensor out of range shall not cause an over-temperature DTC (dependency)."}
+  - {id: REQ-FI-005, text: "Current > 5 A measured with contactors open for 300 ms shall set P1A04-64 and lead to FAULT.", safety: true}
+  - {id: REQ-FI-006, text: "The current plausibility test shall only run with contactors open (enable condition)."}
+  - {id: REQ-FI-007, text: "After the fault is removed testFailed shall clear, the DTC stay confirmed and FAULT stay latched until OFF.", safety: true}
+
+SEC:
+  - {id: REQ-SEC-001, status: planned, text: "The SecurityAccess delay after 3 invalid keys shall also be active after an ECU reset or power cycle.", safety: true}

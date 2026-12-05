@@ -1,0 +1,21 @@
+# Test suites by test ID (glob patterns allowed). Select with:  pytest --suite smoke
+smoke:          # < 15 s: one representative test per layer, run on every commit
+  - TC-CAN-001
+  - TC-DBC-002
+  - TC-MEM-004
+  - TC-SM-002
+  - TC-PROT-001
+  - TC-COM-005
+  - TC-TP-003
+  - TC-UDS-020
+  - TC-UDS-030
+  - TC-DTC-002
+  - TC-FII-001
+  - TC-YAML-*
+diagnostics:    # everything UDS + DTC
+  - TC-UDS-*
+  - TC-UDSI-*
+  - TC-DTC-*
+  - TC-FII-*
+safety:         # resolved dynamically: every test linked to a safety-relevant requirement
+  - "@safety"

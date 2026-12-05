@@ -1,0 +1,9 @@
+# SIL profile: everything simulated on the python-can virtual bus (default).
+name: sil
+description: "Software-in-the-loop: simulated BMS, VCU rest-bus and tester on a virtual CAN bus"
+can:
+  interface: virtual
+  channel: bms_vbus          # each test gets an isolated channel derived from this
+  bitrate: 500000
+dut: simulated               # BmsNode runs in-process; fault injection via SensorInterface
+timing_tolerance_s: 0.030    # extra allowance for desktop-OS scheduling jitter

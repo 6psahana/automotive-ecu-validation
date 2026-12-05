@@ -75,6 +75,7 @@ class TestParameters:
 
 # ================================================================ plant model
 class TestPlant:
+    @pytest.mark.no_requirement("plant model verification (test environment, not ECU)")
     def test_tc_plant_001_coulomb_counting(self):
         """100 Ah pack, 100 A for 36 s = 1 Ah = 1 % SOC."""
         pack = BatteryPack(initial_soc=50.0)
@@ -82,6 +83,7 @@ class TestPlant:
             pack.step(0.01, 100.0)
         assert pack.soc == pytest.approx(49.0, abs=1e-6)
 
+    @pytest.mark.no_requirement("plant model verification (test environment, not ECU)")
     def test_tc_plant_002_ocv_and_ir_drop(self):
         """Cell voltage = OCV(SOC) - I*R. At 50 % OCV = 3.70 V; 200 A * 1 mOhm = 0.2 V drop."""
         assert ocv(50) == pytest.approx(3.70)
@@ -215,6 +217,7 @@ class TestProtection:
 
 # ================================================================ balancing (actuator)
 class TestBalancing:
+    @pytest.mark.no_requirement("precondition guard for REQ-BAL-002/003")
     def test_tc_bal_000_precondition_imbalance_exceeds_threshold(self, params):
         """Guard: the test pack really is imbalanced beyond the threshold.
         Without this, TC-BAL-002/003 would pass even if balancing were completely broken."""

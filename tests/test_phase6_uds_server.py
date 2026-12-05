@@ -165,9 +165,11 @@ class TestWriteDid:
         assert ctx.params.read("OverTempThreshold") == value
 
     def test_tc_uds_033_write_requires_extended_session(self, ctx):
+        """REQ-UDS-033: WriteDataByIdentifier is not available in the default session."""
         assert ctx.rq("2E 02 03 6E") == "7F 2E 7F"
 
     def test_tc_uds_034_write_requires_security(self, ctx):
+        """REQ-UDS-034: WriteDataByIdentifier requires security access."""
         ctx.rq("10 03")
         assert ctx.rq("2E 02 03 6E") == "7F 2E 33"
 
@@ -199,15 +201,18 @@ class TestResetTesterPresentGeneric:
     @pytest.mark.parametrize("req, nrc, open_", [("11 02", "12", True), ("11", "13", True), ("11 01", "22", False)],
                              ids=["key_off_on_unsupported", "too_short", "contactors_closed"])
     def test_tc_uds_041_ecu_reset_negative(self, ctx, req, nrc, open_):
+        """REQ-UDS-041: Unsupported reset type, wrong length and closed contactors are refused."""
         ctx.contactors_open = open_
         assert ctx.rq(req) == f"7F 11 {nrc}"
         assert ctx.server.reset_requested is None
 
     @pytest.mark.parametrize("req, resp", [("3E 00", "7E 00"), ("3E 80", None), ("3E 01", "7F 3E 12"), ("3E", "7F 3E 13")])
     def test_tc_uds_050_tester_present(self, ctx, req, resp):
+        """REQ-UDS-050: TesterPresent positive, suppressed and negative cases."""
         assert ctx.rq(req) == resp
 
     def test_tc_uds_060_unsupported_service(self, ctx):
+        """REQ-UDS-060: Unsupported service -> NRC 0x11."""
         assert ctx.rq("85 01") == "7F 85 11"
 
     def test_tc_uds_061_session_check_before_length_check(self, ctx):
