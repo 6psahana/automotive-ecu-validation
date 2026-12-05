@@ -5,6 +5,7 @@ Every 10 ms task cycle:
   2. Monitor : VCU_Command timeout (500 ms) -> substitute safe values + VCU_COMM_LOSS fault
   3. App     : BmsApplication.step(10 ms)
   4. TX      : BMS_Status / BMS_CellStats when their DBC cycle time is due, alive counter ++
+  5. Diag    : ISO-TP on 0x7E0/0x7DF -> diag_handler(request) -> response on 0x7E8 (Phase 5/6)
 
 Real-ECU counterpart: AUTOSAR COM + PduR + CanIf, with reception deadline monitoring and
 substitute values. Here it is one small class.
@@ -13,13 +14,16 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections import deque
 from dataclasses import dataclass
+from typing import Callable
 
 import can
 
 from bms_sim.can_layer import CanConfig, create_bus
 from bms_sim.dbc import DbcCodec, InvalidFrameError
 from bms_sim.runtime import CyclicTask
+from bms_sim.transport import IsoTpEndpoint, IsoTpParams
 
 from .bms_logic import BmsApplication, ModeRequest
 from .parameters import ParameterStore
@@ -31,6 +35,16 @@ TASK_PERIOD_S = 0.010
 VCU_COMMAND_ID = 0x100
 VCU_TIMEOUT_S = 0.500          # 10 x the 50 ms cycle
 TX_MESSAGES = ("BMS_Status", "BMS_CellStats")
+DIAG_REQ_PHYS_ID = 0x7E0       # tester -> this BMS (physical addressing)
+DIAG_REQ_FUNC_ID = 0x7DF       # tester -> all ECUs (functional addressing, single frame only)
+DIAG_RESP_ID = 0x7E8           # this BMS -> tester
+
+DiagHandler = Callable[[bytes, bool], "bytes | None"]   # (request, functional) -> response or None
+
+
+def service_not_supported(request: bytes, functional: bool) -> bytes | None:
+    """Placeholder until the UDS server exists (Phase 6): NRC 0x11 serviceNotSupported."""
+    return None if functional else bytes([0x7F, request[0], 0x11])
 
 
 @dataclass
@@ -44,10 +58,12 @@ class RxStats:
 
 class BmsNode:
     def __init__(self, can_config: CanConfig | None = None, app: BmsApplication | None = None,
-                 codec: DbcCodec | None = None):
+                 codec: DbcCodec | None = None, diag_handler: DiagHandler = service_not_supported,
+                 isotp_params: IsoTpParams | None = None):
         self.codec = codec or DbcCodec()
         self.app = app or BmsApplication(ParameterStore(), BatteryPack())
-        self.bus = create_bus(can_config, can_filters=[{"can_id": VCU_COMMAND_ID, "can_mask": 0x7FF}])
+        rx_ids = (VCU_COMMAND_ID, DIAG_REQ_PHYS_ID, DIAG_REQ_FUNC_ID)
+        self.bus = create_bus(can_config, can_filters=[{"can_id": i, "can_mask": 0x7FF} for i in rx_ids])
         self.stats = RxStats()
         self.lock = threading.RLock()  # tests/dashboard touch app state from other threads
         self._period = {n: self.codec.message(n).cycle_time / 1000.0 for n in TX_MESSAGES}
@@ -55,6 +71,10 @@ class BmsNode:
         self._alive = {n: 0 for n in TX_MESSAGES}
         self._last_vcu_rx: float | None = None
         self._last_vcu_counter: int | None = None
+        self.diag_handler = diag_handler
+        self.isotp = IsoTpEndpoint(isotp_params)          # physical channel 0x7E0 / 0x7E8
+        self._func_rx = IsoTpEndpoint(isotp_params)       # functional 0x7DF: receive-only, SF only
+        self._pending_responses: deque[bytes] = deque()
         self._task = CyclicTask("bms_10ms", TASK_PERIOD_S, self._cycle)
 
     # ---------------- lifecycle ----------------
@@ -85,11 +105,16 @@ class BmsNode:
             self._monitor_vcu_timeout(now)
             self.app.step(TASK_PERIOD_S)
             self._transmit(now)
+            self._diagnostics(now)
 
     def _receive(self, now: float) -> None:
         while (frame := self.bus.recv(timeout=0)) is not None:
             if frame.arbitration_id == VCU_COMMAND_ID:
                 self._handle_vcu_command(frame, now)
+            elif frame.arbitration_id == DIAG_REQ_PHYS_ID:
+                self.isotp.on_frame(bytes(frame.data), now)
+            elif frame.arbitration_id == DIAG_REQ_FUNC_ID and frame.data and frame.data[0] >> 4 == 0:
+                self._func_rx.on_frame(bytes(frame.data), now)   # functional: only Single Frames
 
     def _handle_vcu_command(self, frame: can.Message, now: float) -> None:
         try:
@@ -156,3 +181,21 @@ class BmsNode:
             "BMS_MaxCellVoltageId": v.index(max(v)) + 1, "BMS_MinCellVoltageId": v.index(min(v)) + 1,
             "BMS_BalancingActive": int(bool(self.app.balancing_cells)),
         }
+
+    def _diagnostics(self, now: float) -> None:
+        for endpoint, functional in ((self.isotp, False), (self._func_rx, True)):
+            while endpoint.received:
+                request = endpoint.received.popleft()
+                log.info("DIAG RX %s %s", "func" if functional else "phys", request.hex(" ").upper())
+                response = self.diag_handler(request, functional)
+                if response:
+                    self._pending_responses.append(response)
+            for err in endpoint.errors:
+                log.warning("ISO-TP error: %s (%s)", err.name, err.value)
+            endpoint.errors.clear()
+        if self._pending_responses and not self.isotp.tx_busy:
+            response = self._pending_responses.popleft()
+            log.info("DIAG TX %s", response.hex(" ").upper())
+            self.isotp.send(response, now)
+        for data in self.isotp.poll(now):
+            self.bus.send(can.Message(arbitration_id=DIAG_RESP_ID, is_extended_id=False, data=data))

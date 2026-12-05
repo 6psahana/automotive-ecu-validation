@@ -3,3 +3,5 @@ cantools>=39.4
 PyYAML>=6.0
 pytest>=8.0
 pytest-html>=4.1
+can-isotp>=2.0
+udsoncan>=1.23

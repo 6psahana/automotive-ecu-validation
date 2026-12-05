@@ -74,3 +74,21 @@ Status: ☐ open · ☑ answered and reviewed
 4. ☐ Why must an invalid frame (wrong DLC, frozen counter, implausible value) *not* refresh the timeout monitor?
 5. ☐ How did you make real-time CAN tests stable on a non-real-time OS? (isolated channels, observer, tolerances, repeated runs)
 6. ☐ What is the difference between a substitute value and a latched fault?
+
+---
+
+## Phase 5: ISO-TP (ISO 15765-2)
+
+### Exercises
+- ☐ **5.1 Frame counting:** a 1000-byte response with BS=4. How many FFs, CFs and FCs are there? What's the last SN? Check your answer with `test_tc_tp_011`.
+- ☐ **5.2 Hand decoding:** a trace shows `10 2A ...`, then `30 00 14`. What's the total length, the block size and the STmin? What's the minimum transfer time for the CFs?
+- ☐ **5.3 Latency:** in Part 3 of the demo, the ECU's FC arrived about 7 ms after the FF. Where does that come from? What would change with a 1 ms ISO-TP task?
+- ☐ **5.4 New negative test:** the tester sends CFs *faster* than the ECU's STmin (the ECU requested 20 ms and gets 0 ms). What should happen, according to the standard and in our code? Write the test.
+
+### Interview questions
+1. ☐ Why does UDS need ISO-TP? What are the four frame types?
+2. ☐ Walk me through reading a 20-byte VIN: every frame, who sends it, and what each byte means.
+3. ☐ What are block size and STmin? Why would a *receiver* want to slow the sender down?
+4. ☐ Name the ISO-TP timeouts (N_Bs, N_Cr). Which side runs each one? What happens when it expires?
+5. ☐ Functional vs physical addressing. Why are functional requests limited to single frames?
+6. ☐ You wrote your own ISO-TP. How did you prove it's correct? (known-answer tests, error injection, interop with an independent implementation)
