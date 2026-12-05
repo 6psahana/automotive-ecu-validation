@@ -1,7 +1,6 @@
 # BMS ECU Simulator and Validation Framework
 
-<!-- CI badge: replace OWNER/REPO after the first push
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml) -->
+[![CI](https://github.com/6psahana/automotive-ecu-validation/actions/workflows/ci.yml/badge.svg)](https://github.com/6psahana/automotive-ecu-validation/actions/workflows/ci.yml)
 
 A **Software-in-the-Loop (SIL)** simulation of an electric-vehicle **Battery Management System ECU**, plus the **test automation framework** that validates it. The ECU communicates over CAN (DBC-defined signals) and offers UDS diagnostics over ISO-TP. The framework links every test to a requirement and produces traceability reports.
 
