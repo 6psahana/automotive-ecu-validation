@@ -1,0 +1,158 @@
+"""BMS ECU as a CAN node: wraps BmsApplication with a COM layer (RX, TX, timeout monitoring).
+
+Every 10 ms task cycle:
+  1. RX      : drain bus, validate VCU_Command (DLC, range, alive counter), update app inputs
+  2. Monitor : VCU_Command timeout (500 ms) -> substitute safe values + VCU_COMM_LOSS fault
+  3. App     : BmsApplication.step(10 ms)
+  4. TX      : BMS_Status / BMS_CellStats when their DBC cycle time is due, alive counter ++
+
+Real-ECU counterpart: AUTOSAR COM + PduR + CanIf, with reception deadline monitoring and
+substitute values. Here it is one small class.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+from dataclasses import dataclass
+
+import can
+
+from bms_sim.can_layer import CanConfig, create_bus
+from bms_sim.dbc import DbcCodec, InvalidFrameError
+from bms_sim.runtime import CyclicTask
+
+from .bms_logic import BmsApplication, ModeRequest
+from .parameters import ParameterStore
+from .plant import BatteryPack
+
+log = logging.getLogger("bms.node")
+
+TASK_PERIOD_S = 0.010
+VCU_COMMAND_ID = 0x100
+VCU_TIMEOUT_S = 0.500          # 10 x the 50 ms cycle
+TX_MESSAGES = ("BMS_Status", "BMS_CellStats")
+
+
+@dataclass
+class RxStats:
+    ok: int = 0
+    invalid_frame: int = 0         # wrong DLC (unknown IDs never pass the acceptance filter)
+    out_of_range: int = 0          # valid frame, implausible signal value
+    alive_counter_error: int = 0   # sender frozen (same counter twice)
+    timeouts: int = 0              # number of times the VCU was declared lost
+
+
+class BmsNode:
+    def __init__(self, can_config: CanConfig | None = None, app: BmsApplication | None = None,
+                 codec: DbcCodec | None = None):
+        self.codec = codec or DbcCodec()
+        self.app = app or BmsApplication(ParameterStore(), BatteryPack())
+        self.bus = create_bus(can_config, can_filters=[{"can_id": VCU_COMMAND_ID, "can_mask": 0x7FF}])
+        self.stats = RxStats()
+        self.lock = threading.RLock()  # tests/dashboard touch app state from other threads
+        self._period = {n: self.codec.message(n).cycle_time / 1000.0 for n in TX_MESSAGES}
+        self._next_tx: dict[str, float] = {}
+        self._alive = {n: 0 for n in TX_MESSAGES}
+        self._last_vcu_rx: float | None = None
+        self._last_vcu_counter: int | None = None
+        self._task = CyclicTask("bms_10ms", TASK_PERIOD_S, self._cycle)
+
+    # ---------------- lifecycle ----------------
+    def start(self) -> "BmsNode":
+        self._task.start()
+        return self
+
+    def stop(self) -> None:
+        self._task.stop()
+        self.bus.shutdown()
+
+    def __enter__(self):
+        return self.start()
+
+    def __exit__(self, *exc):
+        self.stop()
+
+    # ---------------- plant-side inputs (in HIL these are electrical loads, not CAN) ----------------
+    def set_load(self, load_current_a: float = 0.0, charge_current_req_a: float = 0.0) -> None:
+        with self.lock:
+            self.app.load_current_a = load_current_a
+            self.app.charge_current_req_a = charge_current_req_a
+
+    # ---------------- task body ----------------
+    def _cycle(self, now: float) -> None:
+        with self.lock:
+            self._receive(now)
+            self._monitor_vcu_timeout(now)
+            self.app.step(TASK_PERIOD_S)
+            self._transmit(now)
+
+    def _receive(self, now: float) -> None:
+        while (frame := self.bus.recv(timeout=0)) is not None:
+            if frame.arbitration_id == VCU_COMMAND_ID:
+                self._handle_vcu_command(frame, now)
+
+    def _handle_vcu_command(self, frame: can.Message, now: float) -> None:
+        try:
+            values = self.codec.decode(frame, decode_choices=False)
+        except InvalidFrameError as e:
+            self.stats.invalid_frame += 1
+            log.warning("RX invalid frame ignored: %s", e)
+            return
+        if bad := self.codec.out_of_range(frame):
+            self.stats.out_of_range += 1
+            log.warning("RX VCU_Command ignored, implausible values %s", bad)
+            return
+        counter = values["VCU_AliveCounter"]
+        if counter == self._last_vcu_counter:
+            self.stats.alive_counter_error += 1
+            log.warning("RX VCU_Command ignored, alive counter frozen at %d", counter)
+            return
+        # Frame accepted: only now does it refresh the timeout monitor
+        self._last_vcu_counter = counter
+        self._last_vcu_rx = now
+        self.stats.ok += 1
+        self.app.mode_request = ModeRequest(int(values["VCU_ModeRequest"]))
+        self.app.contactor_close_req = bool(values["VCU_ContactorCloseReq"])
+
+    def _monitor_vcu_timeout(self, now: float) -> None:
+        if self._last_vcu_rx is None:
+            return  # not monitored before first reception (ECU may wake before the VCU)
+        lost = now - self._last_vcu_rx > VCU_TIMEOUT_S
+        if lost and not self.app.vcu_comm_lost:
+            self.stats.timeouts += 1
+            log.error("VCU_Command timeout (> %.0f ms): substituting OFF, opening contactors", VCU_TIMEOUT_S * 1000)
+        elif not lost and self.app.vcu_comm_lost:
+            log.info("VCU_Command reception recovered")
+        self.app.vcu_comm_lost = lost
+        if lost:  # substitute values = the safe state
+            self.app.mode_request = ModeRequest.OFF
+            self.app.contactor_close_req = False
+
+    def _transmit(self, now: float) -> None:
+        for name in TX_MESSAGES:
+            due = self._next_tx.get(name, now)
+            if now < due:
+                continue
+            self._next_tx[name] = due + self._period[name] if due + self._period[name] > now else now + self._period[name]
+            frame = self.codec.encode(name, self._signals(name), saturate=True)
+            self._alive[name] = (self._alive[name] + 1) % 16
+            try:
+                self.bus.send(frame)
+            except can.CanError as e:
+                log.error("TX %s failed: %s", name, e)
+
+    def _signals(self, name: str) -> dict:
+        p = self.app.params
+        if name == "BMS_Status":
+            return {
+                "BMS_SOC": p.read("SOC"), "BMS_PackVoltage": p.read("PackVoltage"),
+                "BMS_PackCurrent": p.read("PackCurrent"), "BMS_MaxCellTemp": p.read("MaxCellTemp"),
+                "BMS_State": int(self.app.state), "BMS_ContactorState": int(self.app.contactor),
+                "BMS_AliveCounter": self._alive[name],
+            }
+        v = self.app.pack.cell_voltages
+        return {
+            "BMS_MaxCellVoltage": max(v), "BMS_MinCellVoltage": min(v),
+            "BMS_MaxCellVoltageId": v.index(max(v)) + 1, "BMS_MinCellVoltageId": v.index(min(v)) + 1,
+            "BMS_BalancingActive": int(bool(self.app.balancing_cells)),
+        }

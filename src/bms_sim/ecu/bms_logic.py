@@ -46,6 +46,7 @@ class FaultReason(IntEnum):
     OVER_VOLTAGE = 1
     UNDER_VOLTAGE = 2
     OVER_TEMPERATURE = 3
+    VCU_COMM_LOSS = 4
 
 
 class BmsApplication:
@@ -57,6 +58,7 @@ class BmsApplication:
         self.contactor_close_req = False
         self.load_current_a = 0.0        # what the drivetrain would draw
         self.charge_current_req_a = 0.0  # what the charger offers
+        self.vcu_comm_lost = False       # set by the CAN node's timeout monitor (Phase 4)
         # ---- internal state / outputs ----
         self.state = BmsState.STANDBY
         self.contactor = ContactorState.OPEN
@@ -94,6 +96,8 @@ class BmsApplication:
             faults.add(FaultReason.UNDER_VOLTAGE)
         if self.pack.temp_c > self.params.read("OverTempThreshold"):
             faults.add(FaultReason.OVER_TEMPERATURE)
+        if self.vcu_comm_lost:
+            faults.add(FaultReason.VCU_COMM_LOSS)
         return faults
 
     # ================= state machine =================

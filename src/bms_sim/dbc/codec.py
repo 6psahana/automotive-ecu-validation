@@ -32,13 +32,21 @@ class DbcCodec:
         return self.db.get_message_by_name(name_or_id)
 
     # ---------- transmit side ----------
-    def encode(self, message_name: str, signals: dict) -> can.Message:
-        """Physical values -> can.Message. Rejects out-of-range values (sender-side check)."""
+    def encode(self, message_name: str, signals: dict, saturate: bool = False) -> can.Message:
+        """Physical values -> can.Message.
+
+        saturate=False (default): out-of-range values raise SignalRangeError (catches software bugs).
+        saturate=True: values are clamped to [min, max] (what a running ECU does so that one
+        implausible internal value never stops its whole transmission).
+        """
         msg = self.message(message_name)
+        signals = dict(signals)
         for sig in msg.signals:
             value = signals.get(sig.name)
             if isinstance(value, (int, float)) and sig.minimum is not None and sig.maximum is not None:
-                if not sig.minimum <= value <= sig.maximum:
+                if saturate:
+                    signals[sig.name] = min(max(value, sig.minimum), sig.maximum)
+                elif not sig.minimum <= value <= sig.maximum:
                     raise SignalRangeError(
                         f"{sig.name}={value} outside [{sig.minimum}, {sig.maximum}] {sig.unit or ''}".strip())
         data = msg.encode(signals, scaling=True, strict=True)
