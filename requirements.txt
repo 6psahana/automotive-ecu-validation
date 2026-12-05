@@ -1,0 +1,5 @@
+python-can>=4.4
+cantools>=39.4
+PyYAML>=6.0
+pytest>=8.0
+pytest-html>=4.1

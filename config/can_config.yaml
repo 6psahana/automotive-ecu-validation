@@ -1,0 +1,7 @@
+# CAN bus configuration.
+# Change "interface" to "vector", "pcan" or "socketcan" to run against real hardware
+# (that also needs the vendor driver). Tests never change; only this file does.
+interface: virtual        # python-can in-process virtual bus (no hardware)
+channel: bms_vbus         # all nodes on the same channel see each other's frames
+bitrate: 500000           # 500 kbit/s, typical powertrain CAN (ignored by the virtual bus)
+receive_own_messages: false

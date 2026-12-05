@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+reports/
+logs/
+*.log
+*.blf
+*.asc
+.coverage
+htmlcov/
+*.egg-info/
