@@ -73,14 +73,21 @@ def test_tc_udsi_003_negative_response_via_client(rig, steps, nrc):
 
 
 def test_tc_udsi_004_response_time_within_p2(rig):
-    """REQ-UDS-070: Every response (incl. multi-frame VIN) completes within P2server_max = 50 ms."""
-    *_, t = rig
-    times = []
+    """REQ-UDS-070: P2server (last request frame -> first response frame, measured ON THE BUS) < 50 ms.
+
+    History: the first version measured the tester's round trip on the PC (send() .. recv()), which also
+    contains the tester's own ISO-TP thread latency and Windows scheduling. It failed once at 52 ms while the
+    ECU itself answered in ~10-20 ms. P2 is defined on the bus, so it is measured there now."""
+    obs, *_, t = rig
+    p2 = []
     for req in ["22 F1 90", "22 01 01", "10 01", "3E 00", "22 99 99"] * 4:
-        resp, dt = t.raw_timed(req)
-        assert resp is not None, req
-        times.append(dt)
-    assert max(times) < P2_SERVER_MAX_MS / 1000, [round(x * 1000) for x in times]
+        start = time.time()
+        assert t.raw(req) is not None, req
+        first_resp = obs.wait_for_id(0x7E8, since=start)          # observer may lag the tester slightly
+        assert first_resp is not None, f"observer saw no response to {req}"
+        last_req = [f for f in obs.frames(since=start) if f.can_id == 0x7E0 and f.timestamp <= first_resp.timestamp][-1]
+        p2.append(first_resp.timestamp - last_req.timestamp)
+    assert max(p2) < P2_SERVER_MAX_MS / 1000, [round(x * 1000, 1) for x in p2]
 
 
 def test_tc_udsi_005_ecu_reset_effects(rig):

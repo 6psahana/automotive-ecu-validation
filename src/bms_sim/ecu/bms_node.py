@@ -72,9 +72,11 @@ class BmsNode:
         self._alive = {n: 0 for n in TX_MESSAGES}
         self._last_vcu_rx: float | None = None
         self._last_vcu_counter: int | None = None
-        from bms_sim.uds import UdsServer          # local import avoids an import cycle uds <-> ecu
+        from bms_sim.uds import UdsServer          # local imports avoid an import cycle uds <-> ecu
+        from bms_sim.uds.dtc_services import make_dtc_services
         self.diag_handler = diag_handler           # test double; None = real UDS server
         self.uds = UdsServer(self.app.params, conditions_ok=lambda: self.app.contactor == ContactorState.OPEN)
+        self.uds.extra_services.update(make_dtc_services(lambda: self.app.fault_manager, self.app.params))
         self._offline_until = 0.0
         self.resets = 0
         self.isotp = IsoTpEndpoint(isotp_params)          # physical channel 0x7E0 / 0x7E8
@@ -96,6 +98,15 @@ class BmsNode:
 
     def __exit__(self, *exc):
         self.stop()
+
+    # ---------------- fault injection (in HIL: fault insertion unit / plant-model manipulation) ----------------
+    def inject(self, channel: str, kind, value: float | None = None) -> None:
+        with self.lock:
+            self.app.sensors.inject(channel, kind, value)
+
+    def clear_injections(self) -> None:
+        with self.lock:
+            self.app.sensors.clear()
 
     # ---------------- plant-side inputs (in HIL these are electrical loads, not CAN) ----------------
     def set_load(self, load_current_a: float = 0.0, charge_current_req_a: float = 0.0) -> None:
@@ -184,7 +195,7 @@ class BmsNode:
                 "BMS_State": int(self.app.state), "BMS_ContactorState": int(self.app.contactor),
                 "BMS_AliveCounter": self._alive[name],
             }
-        v = self.app.pack.cell_voltages
+        v = list(self.app.readings.cell_voltages)  # measured values (incl. injected sensor faults)
         return {
             "BMS_MaxCellVoltage": max(v), "BMS_MinCellVoltage": min(v),
             "BMS_MaxCellVoltageId": v.index(max(v)) + 1, "BMS_MinCellVoltageId": v.index(min(v)) + 1,
@@ -219,9 +230,10 @@ class BmsNode:
         """ECU reset: RAM lost, NVM kept, software restarts. The battery (plant) is not reset."""
         kind = {1: "hard", 3: "soft"}.get(self.uds.reset_requested, "?")
         log.warning("ECU %s reset: offline for %.0f ms", kind, ECU_BOOT_TIME_S * 1000)
-        params, pack = self.app.params, self.app.pack
+        params, pack, fm = self.app.params, self.app.pack, self.app.fault_manager
         params.reset_ram()
-        self.app = BmsApplication(params, pack)
+        fm.new_operation_cycle()                   # DTC memory survives the reset (it is "NVM")
+        self.app = BmsApplication(params, pack, fm)
         self.uds.reset_requested = None
         self.uds.power_on(now)
         self.isotp = IsoTpEndpoint(self.isotp.p)

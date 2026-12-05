@@ -102,6 +102,7 @@ class TestStateMachine:
     def test_tc_sm_002_precharge_timing(self, params):
         """REQ-SM-002: Main contactor closes 300 ms after precharge starts, not earlier."""
         app = make_app(params)
+        app.run(0.5)                                      # pre-close checks complete (Phase 7, REQ-SM-006)
         request(app, ModeRequest.DRIVE, load=100.0)
         app.step(0.01)
         assert app.state == BmsState.PRECHARGE and app.contactor == ContactorState.PRECHARGE

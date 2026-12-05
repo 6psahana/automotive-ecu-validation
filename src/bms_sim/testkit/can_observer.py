@@ -79,6 +79,21 @@ class CanObserver:
         found = self.frames(name)
         return found[-1].signals if found else None
 
+    def wait_for_id(self, can_id: int, since: float, timeout: float = 1.0) -> ObservedFrame | None:
+        """First frame with this CAN ID at/after `since` (works for non-DBC frames such as 0x7E8).
+        Needed because the observer is an independent receiver: another node may already have a frame
+        that the observer thread has not recorded yet."""
+        deadline = time.monotonic() + timeout
+        with self._cv:
+            while True:
+                for f in self._frames:
+                    if f.can_id == can_id and f.timestamp >= since:
+                        return f
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return None
+                self._cv.wait(remaining)
+
     def wait_for(self, name: str, predicate: Callable[[dict], bool] = lambda s: True,
                  timeout: float = 1.0, since: float | None = None) -> ObservedFrame | None:
         """First frame (received after `since`, default: now) that satisfies predicate, or None on timeout."""

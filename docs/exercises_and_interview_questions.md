@@ -113,3 +113,36 @@ Status: ☐ open · ☑ answered and reviewed
 6. ☐ Give an example of a diagnostic write that changed ECU behavior in your project, and how you tested it end to end.
 7. ☐ Which conditions should block a calibration write or an ECU reset in a BMS, and why? (NRC 0x22)
 8. ☐ What's an ODX/CDD file? How did your project avoid having ECU and tester disagree on DID encoding?
+
+---
+
+## Phase 7: Fault management, DTCs and fault injection
+
+### Exercises
+- ☐ **7.1 Status byte by hand:** a DTC is 0x2F. The fault disappears, the ECU is reset twice, and the test passes in both cycles. Write the status after each event, then check your answer with `test_tc_dtc_004`.
+- ☐ **7.2 Stuck sensor hazard:** cell 17 is 5 % above the others. Its voltage sensor gets stuck (`Injection.STUCK`) and the pack is then charged. What does the BMS see? When does it trip, compared with a healthy sensor? Write a monitor that detects a stuck cell voltage (hint: during charging, every cell must rise), with its DTC and a test.
+- ☐ **7.3 Confirmation threshold:** today one failure confirms a DTC. Change it so that a DTC is confirmed only after failing in 2 operation cycles, and keep it pending in between. Which existing tests must change, and why?
+- ☐ **7.4 Aging:** add "confirmed DTC is cleared after 40 consecutive passed cycles". What test do you write without running 40 real drive cycles?
+- ☐ **7.5 Debounce design:** the OV debounce is 100 ms. Argue for and against 10 ms and 1 s, in terms of safety (cell damage) versus robustness (false trips from CAN/ADC noise).
+- ☐ **7.6 Freeze frame:** the snapshot showed 4.35 V, but CellStats on CAN later showed 4.45 V. Explain the difference. Which value would a workshop technician need, and why?
+
+### Interview questions
+1. ☐ Walk through the life of a DTC from first detection to clearing. Name the status bits that change.
+2. ☐ What is debouncing? Counter-based vs time-based. Why did you use "jump to zero" on direction change?
+3. ☐ Difference between testFailed, pending and confirmed. Why does a workshop care about confirmed?
+4. ☐ What is a freeze frame? Why is it captured at first failure and not at every occurrence?
+5. ☐ How do you validate a DTC on a HIL bench? (inject → detect → reaction → DTC → snapshot → heal → clear)
+6. ☐ Why must a shorted temperature sensor *not* set an over-temperature DTC? What is fault masking or dependency?
+7. ☐ Give an example where fault-injection testing found a design flaw in your project. (TC-FI-005: no pre-close check)
+8. ☐ Why does clearing DTCs with 0x14 not bring the BMS out of the FAULT state?
+9. ☐ What is the difference between a CAN error, a UDS negative response and an application fault/DTC? (Asked in the original brief.)
+
+---
+
+## Cross-cutting lesson: testing timing on a non-real-time OS (Phases 4–7)
+
+Three different timing tests each failed once in about 25 full-suite runs. The analysis showed one systemic cause and two test-design errors:
+- **Measuring the wrong thing:** the P2 test timed the tester's PC round trip, not P2 as defined on the bus. It was fixed by measuring bus timestamps (TC-UDSI-004).
+- **Racing receivers:** the observer can lag behind the tester, so tests must *wait for* a frame, not assume it's already recorded (`wait_for_id`).
+- **Unexplained one-off failures:** these get **instrumented, not retried blindly** (TC-UDSI-006 prints stats and overruns).
+- ☐ **Interview question:** "Your timing test fails 1 in 25 runs. What do you do?" (Never just add a retry: classify it as a product bug, a test bug or an environment limit. On a PC, measure on the bus with tolerances, and run strict timing on HIL with hardware timestamps.)

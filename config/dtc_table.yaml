@@ -1,0 +1,19 @@
+# DTC table of the simulated BMS (project-defined, data-driven).
+#
+# code     : 3-byte UDS DTC = 2-byte SAE J2012 code + 1-byte Failure Type Byte (FTB)
+#            0x1A0017 -> "P1A00-17"   (P1xxx / U1xxx = manufacturer-specific range)
+#            FTB 16/17 = circuit voltage below/above threshold, 1C = voltage out of range,
+#            4B = over temperature, 64 = signal plausibility failure, 87 = missing message
+# fault    : monitor (FaultReason) that reports into this DTC
+# fail_s   : the failure must persist this long before the DTC is qualified FAILED (debounce)
+# pass_s   : the condition must be absent this long before the test is qualified PASSED
+# reaction : open_contactors -> BMS state FAULT;  derate_50 -> current limits halved ("limp home")
+#
+# These codes and texts are invented for this project; real ones come from the OEM's DTC list.
+
+- {name: CELL_OVER_VOLTAGE,      code: 0x1A0017, fault: OVER_VOLTAGE,     fail_s: 0.10, pass_s: 0.10, reaction: open_contactors, text: "Cell voltage above calibrated limit"}
+- {name: CELL_UNDER_VOLTAGE,     code: 0x1A0116, fault: UNDER_VOLTAGE,    fail_s: 0.10, pass_s: 0.10, reaction: open_contactors, text: "Cell voltage below calibrated limit"}
+- {name: PACK_OVER_TEMPERATURE,  code: 0x1A024B, fault: OVER_TEMPERATURE, fail_s: 0.20, pass_s: 0.20, reaction: open_contactors, text: "Pack temperature above calibrated limit"}
+- {name: TEMP_SENSOR_RANGE,      code: 0x1A031C, fault: TEMP_SENSOR,      fail_s: 0.20, pass_s: 0.20, reaction: derate_50,       text: "Temperature sensor signal out of range (open/short circuit)"}
+- {name: CURRENT_SENSOR_PLAUSIB, code: 0x1A0464, fault: CURRENT_SENSOR,   fail_s: 0.30, pass_s: 0.30, reaction: open_contactors, text: "Current measured while contactors open"}
+- {name: VCU_LOST_COMMUNICATION, code: 0xD10087, fault: VCU_COMM_LOSS,    fail_s: 0.00, pass_s: 0.00, reaction: open_contactors, text: "VCU_Command missing (timeout already debounces)"}
